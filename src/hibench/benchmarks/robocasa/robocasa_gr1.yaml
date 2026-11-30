@@ -1,0 +1,66 @@
+# Fourier GR-1 in the RoboCasa GR-1 tabletop tasks (robocasa-gr1-tabletop-tasks),
+# robot GR1ArmsAndWaistFourierHands: fixed base and legs, actuated arms, waist and
+# 6-DoF Fourier hands. Ported from hiRobot's configs/robots/robocasa_gr1.yaml
+# (tag dev/pre-bench-split) to the assembly: / device: format.
+#
+# Joint order = GR00T's gr1 state / action groups (left_arm 7, right_arm 7,
+# left_hand 6, right_hand 6, waist 3 = 29), so joint_pos / joint_target go to and
+# from the model unchanged. Arm and waist names follow the sim's MJCF with the
+# robot0_ prefix dropped; the hand joints are the 6 actuated DoF per hand that
+# robocasa exposes (unformat_gripper_space picks 6 of the 11 finger joints). The
+# hands are commanded by joint position like the arms, not by a gripper opening.
+#
+# The env steps at 20 Hz (control_freq). ego_view is GR00T's 256x256 input
+# (video.ego_view_bg_crop_pad_res256_freq20), rendered from the sim's egoview
+# camera on robot0_head_pitch (fovy 77). The driver renders it; the camera part
+# has no driver of its own.
+
+assembly:
+  name: robocasa-gr1-arms-waist
+  parts:
+    body:
+      device: body
+      control_hz: 20
+      floating_base: false
+      joints:
+        - {name: l_shoulder_pitch}
+        - {name: l_shoulder_roll}
+        - {name: l_shoulder_yaw}
+        - {name: l_elbow_pitch}
+        - {name: l_wrist_yaw}
+        - {name: l_wrist_roll}
+        - {name: l_wrist_pitch}
+        - {name: r_shoulder_pitch}
+        - {name: r_shoulder_roll}
+        - {name: r_shoulder_yaw}
+        - {name: r_elbow_pitch}
+        - {name: r_wrist_yaw}
+        - {name: r_wrist_roll}
+        - {name: r_wrist_pitch}
+        - {name: L_hand_0}
+        - {name: L_hand_1}
+        - {name: L_hand_2}
+        - {name: L_hand_3}
+        - {name: L_hand_4}
+        - {name: L_hand_5}
+        - {name: R_hand_0}
+        - {name: R_hand_1}
+        - {name: R_hand_2}
+        - {name: R_hand_3}
+        - {name: R_hand_4}
+        - {name: R_hand_5}
+        - {name: torso_waist_yaw}
+        - {name: torso_waist_pitch}
+        - {name: torso_waist_roll}
+      mounts:
+        # robocasa's egoview camera (tabletop.py, _cam_configs["egoview"]): pos
+        # [0.2298, 0, 0.0905], MuJoCo quat (wxyz) [0.676, 0.205, -0.205, -0.676] in
+        # robot0_head_pitch, turned 180 deg about x into the optical frame (z forward,
+        # y down) and written [x, y, z, qx, qy, qz, qw].
+        head_camera:
+          link: head_pitch
+          pose: [0.22982822, 0.0, 0.0905, 0.676676, -0.676676, 0.205205, -0.205205]
+      driver: {type: robocasa_gr1}
+    ego_view: {device: camera, width: 256, height: 256, fovy: 77}
+  placement:
+    ego_view: {on: body.head_camera}

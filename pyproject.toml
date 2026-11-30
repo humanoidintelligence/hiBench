@@ -1,0 +1,230 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hibench"
+version = "0.0.1"
+description = "A unified benchmark layer for evaluating robot policies."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Peng Li" },
+    { name = "Yifei Zhang" },
+    { name = "Xipeng Qiu" },
+]
+keywords = ["benchmark", "evaluation", "humanoid", "robotics", "simulation", "vla", "agent"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Environments are hiRobot drivers; the system under evaluation is a policy
+# plug-in (hibench.policies entry point), so nothing else is imported.
+dependencies = [
+    "numpy>=1.21",
+    "hirobot>=0.0.9",
+]
+
+[project.optional-dependencies]
+# Simulator SDKs, one extra per benchmark. They conflict with each other
+# (robosuite versions, Python pins), so each suite runs from its own environment.
+dev = ["pytest>=7.0", "ruff>=0.4"]
+# Meta-World 3.1 (mujoco 3.3); verified with Python 3.11; its own environment.
+metaworld = ["metaworld==3.1.1", "mujoco==3.3.0", "gymnasium==1.4.0"]
+# LIBERO runs on robosuite 1.4 (RoboCasa needs a robosuite 1.5 fork), hence its
+# own environment. Python 3.11 with these pins reproduces the reference Python 3.8
+# setup's observations and actions (LIBERO's own numpy 1.22.4 has no 3.11 wheel).
+# LIBERO itself is not on PyPI and its setup.py packages nothing: clone
+# https://github.com/Lifelong-Robot-Learning/LIBERO at commit
+# 8f1084e3132a39270c3a13ebe37270a43ece2a01 and install it with
+# `pip install --no-deps --config-settings editable_mode=compat -e <checkout>`.
+# Its init-state files need torch; the CPU build is enough
+# (`pip install torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu`).
+libero = [
+    "numpy==1.24.4",
+    "numba==0.58.1",
+    "scipy==1.10.1",
+    "mujoco==3.2.3",
+    "robosuite==1.4.0",
+    "bddl==1.0.1",
+    "torch>=2.1",
+    "gym>=0.21,<0.27",
+    "hydra-core",
+    "easydict",
+    "future",
+    "termcolor",
+    "matplotlib",
+    "h5py",
+    "pyyaml",
+    "Pillow",
+]
+# VLA-Arena runs on robosuite 1.5.1 / mujoco 3.5.0 / Python 3.11 (its envs/base/uv.lock),
+# which conflicts with LIBERO's robosuite 1.4: give it its own environment.
+# VLA-Arena's PyPI wheel (1.0.0) lags the repo; clone
+# https://github.com/PKU-Alignment/VLA-Arena at commit
+# babe582ebffc82b979b77964a7e56417d02f63a4 and `pip install --no-deps -e <checkout>`
+# (its own deps pull tensorflow, which the simulator does not need).
+vla_arena = [
+    "numpy==1.26.4",
+    "mujoco==3.5.0",
+    "robosuite==1.5.1",
+    "bddl==3.6.0",
+    "torch>=2.1",
+    "gym==0.26.2",
+    "easydict",
+    "cloudpickle",
+    "matplotlib",
+    "h5py",
+    "imageio[ffmpeg]",
+]
+# RoboTwin 2.0 (and DOMINO, its fork) on SAPIEN 3.0.0b1, Python 3.10, own environment.
+# RoboTwin is not on PyPI: clone https://github.com/RoboTwin-Platform/RoboTwin at
+# ea8b21121ebb3cd201ff5b3fe361944ac94eda3f, run its scripts/_install.sh steps (the
+# sapien / mplib patches, CuRobo v0.7.8 from source), download its assets and point
+# -o root= or $ROBOTWIN_ROOT at the checkout. DOMINO: clone
+# https://github.com/H-EmbodVis/DOMINO at 9c94f2d3, link RoboTwin's assets into it and
+# point $DOMINO_ROOT at it. setuptools < 70: sapien imports pkg_resources.
+robotwin = [
+    "torch==2.4.1",
+    "numpy==1.26.4",
+    "sapien==3.0.0b1",
+    "mplib==0.2.1",
+    "scipy==1.10.1",
+    "transforms3d==0.4.2",
+    "gymnasium==0.29.1",
+    "trimesh==4.4.3",
+    "open3d==0.18.0",
+    "imageio==2.34.2",
+    "opencv-python-headless==4.10.0.84",
+    "toppra",
+    "warp-lang==1.12.0",
+    "pyyaml>=6",
+    "setuptools==69.5.1",
+]
+# RoboDojo on Isaac Sim 5.1 (Python 3.11, CUDA 12.8 torch), its own environment.
+# RoboDojo is not on PyPI: clone https://github.com/RoboDojo-Benchmark/RoboDojo at
+# c3af1ac6ad7302c0c09d17f4b050fd3a5c68c921 with its submodules, install torch 2.7.0
+# (cu128) and isaacsim[all,extscache]==5.1.0 (pypi.nvidia.com), then its Isaac Lab fork
+# (third_party/IsaacLab, `isaaclab.sh --install none`) and cuRobo fork (third_party/curobo,
+# `pip install -e ".[cu12]" --no-build-isolation`), as its scripts/install.sh does; then
+# this extra (RoboDojo's runtime pins). Download its assets and point -o root= or
+# $ROBODOJO_ROOT at the checkout (docs/benchmarks/robodojo.md).
+robodojo = [
+    "numpy==1.26.0",
+    "scipy==1.15.3",
+    "omegaconf",
+    "transforms3d",
+    "websockets==12.0",
+    "filelock==3.13.1",
+    "huggingface_hub",
+]
+# Adroit (Gymnasium-Robotics 1.4.2, AdroitHand*-v1); verified with Python 3.11; its own
+# environment.
+adroit = ["gymnasium-robotics==1.4.2", "gymnasium==1.4.0", "mujoco==4.0.1"]
+# HandsOn (handson) has no pip extra: it needs NVIDIA Isaac Sim 5.1.0 and Isaac
+# Lab v2.3.2 (Python 3.11), which pip cannot resolve from here. Clone
+# TsinghuaC3I/HandsOn at c2d39af (MIT), install it per docs/benchmarks/handson.md
+# in its own environment, then install hirobot and this hiBench there.
+# RoboCasa GR-1 tabletop (robocasa-gr1-tabletop-tasks on a robosuite 1.5 commit),
+# Python 3.10, in its own environment (docs/benchmarks/robocasa.md). Pins are the
+# verified environment's. robocasa runs at the fork 74fbc43 = upstream 4840e67 plus
+# README/.gitignore only. robosuite is a071383d, not the v1.5.1 tag, plus one local
+# line in robosuite/examples/third_party_controller/mink_controller.py
+# (`from mink.exceptions import TargetNotSet`, robocasa-gr1-tabletop-tasks issue #2),
+# which pip cannot apply: patch the checkout by hand. The tasks also need
+# robocasa's assets (robocasa/scripts/download_tabletop_assets.py -y).
+robocasa = [
+    "robocasa @ git+https://github.com/robocasa/robocasa-gr1-tabletop-tasks@4840e671596f93ca03651524b9f72ffb1aadfeff",
+    "robosuite @ git+https://github.com/ARISE-Initiative/robosuite@a071383d53568ab798eb315c0e95357911be922d",
+    "mujoco==3.2.6",
+    "numpy==1.26.4",
+    "gymnasium==1.0.0",
+    "mink==1.1.0",
+    "numba==0.58.1",
+]
+# SIMPLE (simple) has no extra: it runs from SIMPLE's own uv environment
+# (Isaac Sim 4.5, Python 3.10), into which hiBench is installed; see
+# docs/benchmarks/simple.md.
+# EgoBench needs Isaac Sim 4.2 and Isaac Lab 1.2 (Python 3.10) plus the
+# humanoid.tasks extension and its assets, none of which pip can resolve from
+# here; docs/benchmarks/egobench.md lists the steps.
+# BiGym 2.0 (bigym) has no extra: BiGym is not on PyPI. Clone swirl-uk/BiGym2 at
+# db8c137, install its uv.lock pins (Python 3.12, MuJoCo 3.8.1) and the clone in its
+# own environment; docs/benchmarks/bigym.md has the steps.
+# LocoManiLab (locomanilab) has no pip extra: its simulator (humanoid_benchmark, a
+# RoboCasa365 / robosuite fork on MuJoCo 3.3.1) and g1_backend (the G1 whole-body
+# controllers) are built from the LocoManiLab checkout in their own environment;
+# docs/benchmarks/locomanilab.md has the steps.
+# Point -o root= or $LOCOMANILAB_ROOT at the checkout.
+# RoboCasa365 (robocasa365): the v1 successor to RoboCasa v0.2, PandaOmron mobile
+# manipulation, Python 3.11, in its own environment (docs/benchmarks/robocasa365.md).
+# Install robosuite (master, declares 1.5.2) and robocasa (main, declares 1.0.1)
+# from source at the pinned commits; robocasa's setup.py also pulls lerobot / tianshou
+# (dataset tooling the envs never import), so install robocasa --no-deps and list its
+# runtime deps here. The tasks also need robocasa's kitchen assets
+# (python -m robocasa.scripts.download_kitchen_assets).
+robocasa365 = [
+    "robosuite @ git+https://github.com/ARISE-Initiative/robosuite@5ce6643f3092639d08f7b0f90ed1c6a84f50552c",
+    "robocasa @ git+https://github.com/robocasa/robocasa@e1e5355",
+    "numpy==2.2.5",
+    "numba==0.61.2",
+    "scipy==1.15.3",
+    "mujoco==3.3.1",
+    "gymnasium",
+]
+# VLN-CE runs on habitat-sim 0.1.7, which is not on PyPI and has no conda build for
+# Python >= 3.9: build it from source (v0.1.7, `python setup.py install --headless`)
+# in its own environment, then install this extra there. habitat-lab is not needed.
+vln_ce = ["fastdtw==0.3.4", "numpy<2"]
+# vla-evaluation-harness bridge; needs its own environment with the simulator of
+# the suite installed too (docs/benchmarks/vla_eval.md).
+vla_eval = [
+    "vla-eval @ git+https://github.com/allenai/vla-evaluation-harness.git@b04a26b064cfb18d0fb751be5a9b5be5ed361184",
+    "numpy==1.24.4",
+]
+
+[project.entry-points."hibench.benchmarks"]
+metaworld = "hibench.benchmarks.metaworld:MetaWorldBenchmark"
+libero = "hibench.benchmarks.libero:LiberoBenchmark"
+vla_arena = "hibench.benchmarks.vla_arena:VlaArenaBenchmark"
+robotwin = "hibench.benchmarks.robotwin:RoboTwinBenchmark"
+domino = "hibench.benchmarks.robotwin.domino:DominoBenchmark"
+robodojo = "hibench.benchmarks.robodojo:RoboDojoBenchmark"
+adroit = "hibench.benchmarks.adroit:AdroitBenchmark"
+handson = "hibench.benchmarks.handson:HandsOnBenchmark"
+robocasa = "hibench.benchmarks.robocasa:RoboCasaBenchmark"
+simple = "hibench.benchmarks.simple:SimpleBenchmark"
+egobench = "hibench.benchmarks.egobench:EgoBenchBenchmark"
+bigym = "hibench.benchmarks.bigym:BiGymBenchmark"
+locomanilab = "hibench.benchmarks.locomanilab:LocoManiLabBenchmark"
+robocasa365 = "hibench.benchmarks.robocasa365:RoboCasa365Benchmark"
+vln_ce = "hibench.benchmarks.vln_ce:VlnCeBenchmark"
+vla_eval = "hibench.benchmarks.vla_eval:VlaEvalBenchmark"
+
+[project.scripts]
+hibench = "hibench.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/humanoidintelligence/hiBench"
+Repository = "https://github.com/humanoidintelligence/hiBench"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"hibench.benchmarks.handson" = ["tasks.json"]
+"hibench.benchmarks.robocasa" = ["*.yaml"]
+"hibench.benchmarks.robotwin" = ["seeds/*.json.gz"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# External reference checkouts ship their own suites; keep pytest out of them.
+norecursedirs = ["references", ".git", "*.egg-info", "build", "dist", ".venv"]

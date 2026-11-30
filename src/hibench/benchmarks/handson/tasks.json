@@ -1,0 +1,662 @@
+[
+ {
+  "name": "t01_align_blocks_in_midair",
+  "split": "core",
+  "category": "core",
+  "steps": 1197,
+  "seconds": 39.9,
+  "p75": 399,
+  "seed0": 229608639,
+  "prompt": "Lift both assigned blocks with their assigned hands, then mate their marked faces in midair and hold the physical contact stable for 0.4 seconds."
+ },
+ {
+  "name": "t02_connect_charger_and_cable",
+  "split": "core",
+  "category": "core",
+  "steps": 2526,
+  "seconds": 84.2,
+  "p75": 842,
+  "seed0": 1767575023,
+  "prompt": "Insert the charger plug into the power strip first, then insert the charging cable connector into the charger head."
+ },
+ {
+  "name": "t03_cover_box",
+  "split": "core",
+  "category": "core",
+  "steps": 630,
+  "seconds": 21.0,
+  "p75": 210,
+  "seed0": 232368017,
+  "prompt": "Align the box lid and place it onto the clear box."
+ },
+ {
+  "name": "t04_cover_pitcher",
+  "split": "core",
+  "category": "core",
+  "steps": 1146,
+  "seconds": 38.2,
+  "p75": 382,
+  "seed0": 1517847988,
+  "prompt": "Align the pitcher lid and place it onto the pitcher body."
+ },
+ {
+  "name": "t05_fill_cup",
+  "split": "core",
+  "category": "core",
+  "steps": 1590,
+  "seconds": 53.0,
+  "p75": 530,
+  "seed0": 459441947,
+  "prompt": "Hold the white ceramic mug under the outlet with its local +Z axis within 15 degrees, inclusive, of world +Z. Pull the right lever outward toward the robots along its source-aligned hinge (with a world -X component) beyond 70 percent of its 45-degree opening travel; left-right temperature motion does not count. Keep the faucet open while the visible stream enters the mug for 15 consecutive control frames (0.5 seconds), then place the upright mug on the marked counter pad outside the sink and close the faucet."
+ },
+ {
+  "name": "t06_fit_device_cover",
+  "split": "core",
+  "category": "core",
+  "steps": 2196,
+  "seconds": 73.2,
+  "p75": 732,
+  "seed0": 884172446,
+  "prompt": "At each reset device_body and device_cover receive independently randomized tabletop positions and yaw directions, and device_body remains free to move under contact. Use both hands on opposite sides of device_cover and carry it together above device_body. One hand may arrive up to two seconds before the other. Keep both side contacts during the effective transport, align the matching interface, and seat the cover."
+ },
+ {
+  "name": "t07_flip_sponge",
+  "split": "core",
+  "category": "core",
+  "steps": 4428,
+  "seconds": 147.6,
+  "p75": 1476,
+  "seed0": 1770239471,
+  "prompt": "Stabilize the YCB skillet with the left hand. With the right hand, grasp the YCB spatula, slide its blade under the YCB sponge, lift and flip the sponge once, then leave the opposite face stable inside the skillet. Do not touch the sponge directly with either hand."
+ },
+ {
+  "name": "t08_hammer_nail",
+  "split": "core",
+  "category": "core",
+  "steps": 1578,
+  "seconds": 52.6,
+  "p75": 526,
+  "seed0": 1664461123,
+  "prompt": "Pick up the wood block with the left hand, keep the vertical nail inserted in the block, then use the right hand to pick up the hammer and strike the nail head so the nail sinks slightly into the block."
+ },
+ {
+  "name": "t09_insert_peg",
+  "split": "core",
+  "category": "core",
+  "steps": 1455,
+  "seconds": 48.5,
+  "p75": 485,
+  "seed0": 1231002237,
+  "prompt": "Insert the round peg into the socket tray hole."
+ },
+ {
+  "name": "t10_lift_carton",
+  "split": "core",
+  "category": "core",
+  "steps": 864,
+  "seconds": 28.8,
+  "p75": 288,
+  "seed0": 236286411,
+  "prompt": "Support opposite lower carton sides with both hands, lift the entire carton clear of the table without either side exceeding 12 N, and keep it continuously airborne for 3 seconds."
+ },
+ {
+  "name": "t11_line_up_blocks",
+  "split": "core",
+  "category": "core",
+  "steps": 2943,
+  "seconds": 98.1,
+  "p75": 981,
+  "seed0": 718836163,
+  "prompt": "Use only the set square tool to push three scattered wood blocks onto the baseline and align them side by side."
+ },
+ {
+  "name": "t12_load_and_start_microwave",
+  "split": "core",
+  "category": "core",
+  "steps": 1989,
+  "seconds": 66.3,
+  "p75": 663,
+  "seed0": 295673201,
+  "prompt": "Open the microwave door, carry the plate with its food box into the microwave, close the door, then press the green start button."
+ },
+ {
+  "name": "t13_load_cans",
+  "split": "core",
+  "category": "core",
+  "steps": 1134,
+  "seconds": 37.8,
+  "p75": 378,
+  "seed0": 417368260,
+  "prompt": "Pick up the left and right tomato-soup cans with their assigned hands, cross-load each can into the opposite-side bin partition, then release both cans within the synchronization window and leave them stable."
+ },
+ {
+  "name": "t14_move_and_click_mouse",
+  "split": "core",
+  "category": "core",
+  "steps": 375,
+  "seconds": 12.5,
+  "p75": 125,
+  "seed0": 233753226,
+  "prompt": "Move the mouse onto the mouse pad and click the left mouse button."
+ },
+ {
+  "name": "t15_open_drawers",
+  "split": "core",
+  "category": "core",
+  "steps": 558,
+  "seconds": 18.6,
+  "p75": 186,
+  "seed0": 99260374,
+  "prompt": "Use each assigned hand to pull the highlighted drawer on its side beyond 60 percent travel; each side independently selects one of three drawers per episode, and both thresholds must be crossed within 1.2 seconds."
+ },
+ {
+  "name": "t16_open_laptop",
+  "split": "core",
+  "category": "core",
+  "steps": 588,
+  "seconds": 19.6,
+  "p75": 196,
+  "seed0": 2056710359,
+  "prompt": "Use the right hand to lift the initially closed display from its front edge and open it to the round target shown in the Success Condition panel. The base is fixed after each randomized reset."
+ },
+ {
+  "name": "t17_open_latched_door",
+  "split": "core",
+  "category": "core",
+  "steps": 621,
+  "seconds": 20.7,
+  "p75": 207,
+  "seed0": 92971046,
+  "prompt": "Brace and push the door panel with the left hand. With the right hand, press the long Helindu near-side lever past 25 degrees for five control frames, keep it pressed until the door passes 12 degrees, then push the door to at least 45 degrees and hold it stable. This task has no front table; avoid the far-side Handle001. Door-panel and door-frame contact is allowed."
+ },
+ {
+  "name": "t18_open_micropipette_box",
+  "split": "core",
+  "category": "core",
+  "steps": 375,
+  "seconds": 12.5,
+  "p75": 125,
+  "seed0": 1938528458,
+  "prompt": "The micropipette box is fixed after reset at a randomized tabletop pose and yaw. Open its real hinged lid from the closed position to at least 75 degrees. Success is immediate as soon as the physical lid joint reaches that opening; either hand may be used, and no assigned contact, release, or stable-hold condition is required."
+ },
+ {
+  "name": "t19_orient_cup_upright",
+  "split": "core",
+  "category": "core",
+  "steps": 222,
+  "seconds": 7.4,
+  "p75": 74,
+  "seed0": 1369781786,
+  "prompt": "Pick up the cup and place it upright on the table with its bottom facing down."
+ },
+ {
+  "name": "t20_pass_and_orient_pen",
+  "split": "core",
+  "category": "core",
+  "steps": 1272,
+  "seconds": 42.4,
+  "p75": 424,
+  "seed0": 398287277,
+  "prompt": "Touch the pen anywhere with the right hand only, then with both hands at the same time, then with the left hand only, and finish with the left hand holding the pen tip-up at 90 +/- 2 degrees from horizontal; after both hands have touched it, do not drop the pen."
+ },
+ {
+  "name": "t21_pass_block",
+  "split": "core",
+  "category": "core",
+  "steps": 585,
+  "seconds": 19.5,
+  "p75": 195,
+  "seed0": 1512009806,
+  "prompt": "Pick up the left block with the left hand, transfer it to the right hand in the middle, then place it stably inside the right box."
+ },
+ {
+  "name": "t22_pass_screwdriver",
+  "split": "core",
+  "category": "core",
+  "steps": 885,
+  "seconds": 29.5,
+  "p75": 295,
+  "seed0": 196482830,
+  "prompt": "Touch the screwdriver with the right hand first, then touch it with the left hand while it is airborne, and let it land in the horizontal green target zone."
+ },
+ {
+  "name": "t23_photograph_logo",
+  "split": "core",
+  "category": "core",
+  "steps": 474,
+  "seconds": 15.8,
+  "p75": 158,
+  "seed0": 1914348000,
+  "prompt": "Pick up the camera, aim it at the logo, and press the shutter button."
+ },
+ {
+  "name": "t24_place_ball_in_bowl",
+  "split": "core",
+  "category": "core",
+  "steps": 321,
+  "seconds": 10.7,
+  "p75": 107,
+  "seed0": 2082693305,
+  "prompt": "Pick the specified ball and place it into the bowl."
+ },
+ {
+  "name": "t25_place_cup_on_plate",
+  "split": "core",
+  "category": "core",
+  "steps": 405,
+  "seconds": 13.5,
+  "p75": 135,
+  "seed0": 1273291921,
+  "prompt": "Pick the brown cup and place it at the center of the plate with its bottom facing down."
+ },
+ {
+  "name": "t26_place_fruit_in_bucket",
+  "split": "core",
+  "category": "core",
+  "steps": 330,
+  "seconds": 11.0,
+  "p75": 110,
+  "seed0": 71004258,
+  "prompt": "Pick the specified fruit from the mixed fruits and place it into the bucket."
+ },
+ {
+  "name": "t27_place_largest_fitting_ball",
+  "split": "core",
+  "category": "core",
+  "steps": 1239,
+  "seconds": 41.3,
+  "p75": 413,
+  "seed0": 763664225,
+  "prompt": "Find the target C, G, or J YCB cup in the shuffled cup row. Choose the largest of the four balls in the shuffled ball row that can fit in that cup, place it into the cup using either hand as needed, release both hands, and leave the ball and cup stable."
+ },
+ {
+  "name": "t28_place_tableware",
+  "split": "core",
+  "category": "core",
+  "steps": 1782,
+  "seconds": 59.4,
+  "p75": 594,
+  "seed0": 94791211,
+  "prompt": "Follow the sampled single-step table-setting instruction. Move only the named YCB tableware object and leave the plate and distractors in place."
+ },
+ {
+  "name": "t29_place_wine_glass",
+  "split": "core",
+  "category": "core",
+  "steps": 741,
+  "seconds": 24.7,
+  "p75": 247,
+  "seed0": 232740488,
+  "prompt": "Place the YCB plastic wine glass upright at the center of the YCB plate, release it, and leave it stable. Only the final placement is evaluated; no minimum travel or lift history is required."
+ },
+ {
+  "name": "t30_pour_seasonings",
+  "split": "core",
+  "category": "core",
+  "steps": 708,
+  "seconds": 23.6,
+  "p75": 236,
+  "seed0": 2121517418,
+  "prompt": "The salt jar and cyan target are randomized within the left-hand comfort zone; the pepper jar and orange target are randomized within the right-hand comfort zone. Use the assigned hands, tilt both caps downward, and sprinkle their blue water-flow proxies into the matching targets with a synchronized overlap. Complete before either jar accumulates more than 4 seconds of pouring or the scene resets."
+ },
+ {
+  "name": "t31_prepare_coffee",
+  "split": "core",
+  "category": "core",
+  "steps": 3150,
+  "seconds": 105.0,
+  "p75": 1050,
+  "seed0": 867793362,
+  "prompt": "Open either cabinet door, remove the mug, then close both doors. Place the mug upright on the coffee-machine base with its opening directly under the circular outlet. Press the bright-green start button and keep the mug aligned for the full 2-second brew. Place the filled mug upright and stable on the serving tray, then release it with both hands."
+ },
+ {
+  "name": "t32_press_soap_pump",
+  "split": "core",
+  "category": "core",
+  "steps": 1233,
+  "seconds": 41.1,
+  "p75": 411,
+  "seed0": 135640617,
+  "prompt": "Place the dish sponge under the dish-soap bottle, hold the bottle with the right hand, align its outlet over the sponge, and physically depress the visible pump head with the right hand."
+ },
+ {
+  "name": "t33_reposition_marker_grasp",
+  "split": "core",
+  "category": "core",
+  "steps": 1107,
+  "seconds": 36.9,
+  "p75": 369,
+  "seed0": 1332420116,
+  "prompt": "Pick up the capped YCB marker with the right hand. From the grasp point recorded on each pickup, move both the thumb and index contact points at least 2.5 cm along the marker toward its writing tip under the cap. Success occurs while both fingers hold the lifted marker there. Dropping it onto the table does not reset the episode; the next pickup records a new starting grasp point."
+ },
+ {
+  "name": "t34_roll_ball_through_gate",
+  "split": "core",
+  "category": "core",
+  "steps": 1044,
+  "seconds": 34.8,
+  "p75": 348,
+  "seed0": 1641370855,
+  "prompt": "The tennis ball may start on either side of the centred cracker and sugar boxes. Use the corresponding hand to roll or flick it fully through the opening: left hand for left-to-right or right hand for right-to-left. Keep the ball on the table; do not pick up or throw it, and do not touch either box with the hand or ball because any box contact resets the attempt. The ball does not need to stop after passing."
+ },
+ {
+  "name": "t35_rotate_propeller",
+  "split": "core",
+  "category": "core",
+  "steps": 852,
+  "seconds": 28.4,
+  "p75": 284,
+  "seed0": 1305533641,
+  "prompt": "Rotate the YCB airplane propeller through 1080 degrees of accumulated absolute angular travel. Each 360 degrees counts as one turn, in either direction; passive coasting also counts. Three turns complete the task."
+ },
+ {
+  "name": "t36_scoop_marbles",
+  "split": "core",
+  "category": "core",
+  "steps": 2583,
+  "seconds": 86.1,
+  "p75": 861,
+  "seed0": 1410426241,
+  "prompt": "Use the right hand to control the spoon: keep it level or slightly nose-down, scoop the marble, carry it over the bowl, and pour it into the bowl. The left hand may touch the marble but must not pick it up or lift it. The right hand must never touch the marble directly."
+ },
+ {
+  "name": "t37_scrub_bottle",
+  "split": "core",
+  "category": "core",
+  "steps": 777,
+  "seconds": 25.9,
+  "p75": 259,
+  "seed0": 1435560684,
+  "prompt": "Retrieve and stabilize the labeled water bottle with the left hand, retrieve the cleaning brush with the right hand, scrub the lower, middle, and upper bottle bands in order with physical bristle contact, then release both objects and leave the bottle upright and stable."
+ },
+ {
+  "name": "t38_set_dual_knobs",
+  "split": "core",
+  "category": "core",
+  "steps": 1293,
+  "seconds": 43.1,
+  "p75": 431,
+  "seed0": 313621959,
+  "prompt": "Use the left hand on the left knob and the right hand on the right knob, start both rotations together, set both displayed targets, release both knobs, and keep the settings stable."
+ },
+ {
+  "name": "t39_set_timer",
+  "split": "core",
+  "category": "core",
+  "steps": 1665,
+  "seconds": 55.5,
+  "p75": 555,
+  "seed0": 1379468975,
+  "prompt": "Stabilize the YCB timer with the left hand, program the prompted minutes and seconds with a right fingertip, press START/STOP last, withdraw both hands, and wait for one countdown tick."
+ },
+ {
+  "name": "t40_slide_knife_blade",
+  "split": "core",
+  "category": "core",
+  "steps": 1614,
+  "seconds": 53.8,
+  "p75": 538,
+  "seed0": 1198253978,
+  "prompt": "Pick up the utility knife with the right hand. After pickup, touch the slider with the left fingertips and move it to the episode target: bottom to retract the blade or top to extend it."
+ },
+ {
+  "name": "t41_sort_nested_cups",
+  "split": "core",
+  "category": "core",
+  "steps": 2361,
+  "seconds": 78.7,
+  "p75": 787,
+  "seed0": 863511823,
+  "prompt": "Separate the three nested YCB cups, then place them upright in a straight row from left to right in the main camera: large, medium, small. Release all cups."
+ },
+ {
+  "name": "t42_sort_objects",
+  "split": "core",
+  "category": "core",
+  "steps": 2409,
+  "seconds": 80.3,
+  "p75": 803,
+  "seed0": 154705378,
+  "prompt": "Find six targets among the clutter and sort boxes, cans, and dishes into their marked baskets. Transfer the far-right target through both hands before placing it."
+ },
+ {
+  "name": "t43_squeeze_scissors",
+  "split": "core",
+  "category": "core",
+  "steps": 663,
+  "seconds": 22.1,
+  "p75": 221,
+  "seed0": 971523617,
+  "prompt": "Lift the scissors clear of the table and make three complete cuts in the air. Try one hand first; the other hand may reposition or assist."
+ },
+ {
+  "name": "t44_stack_blocks",
+  "split": "core",
+  "category": "core",
+  "steps": 1161,
+  "seconds": 38.7,
+  "p75": 387,
+  "seed0": 195009799,
+  "prompt": "Arrange the four blocks into four distinct height layers with the large wood block on the bottom layer, then keep the hand from touching the blocks for 0.5 seconds."
+ },
+ {
+  "name": "t45_stir_pot",
+  "split": "core",
+  "category": "core",
+  "steps": 1641,
+  "seconds": 54.7,
+  "p75": 547,
+  "seed0": 155052611,
+  "prompt": "Hold the Dutch oven fixed with the left hand while the right hand moves the spoon through six ordered checkpoints and over 650 degrees."
+ },
+ {
+  "name": "t46_store_charger",
+  "split": "core",
+  "category": "core",
+  "steps": 738,
+  "seconds": 24.6,
+  "p75": 246,
+  "seed0": 1995510564,
+  "prompt": "Hold the drawer open with the left hand, place the charger fully inside with the right hand, release the charger, then release the left hand and keep the result stable for 0.5 seconds."
+ },
+ {
+  "name": "t47_trigger_drill_on_block",
+  "split": "core",
+  "category": "core",
+  "steps": 1164,
+  "seconds": 38.8,
+  "p75": 388,
+  "seed0": 756186255,
+  "prompt": "Bring the unpowered YCB drill into physical contact with the YCB wood block, then press the physical trigger to at least 80 percent and hold for 0.5 seconds while maintaining drill-block contact. Any grasp and any finger may be used. If already pressed, release the trigger while in contact before pressing again. Do not drill the block."
+ },
+ {
+  "name": "t48_unfold_fan",
+  "split": "core",
+  "category": "core",
+  "steps": 972,
+  "seconds": 32.4,
+  "p75": 324,
+  "seed0": 996889568,
+  "prompt": "Use both hands to grasp the two outermost fan ribs and unfold the fan symmetrically to the episode target angle (60, 90, or 120 degrees), then hold it steadily on the table."
+ },
+ {
+  "name": "t49_unfold_ruler",
+  "split": "core",
+  "category": "core",
+  "steps": 1173,
+  "seconds": 39.1,
+  "p75": 391,
+  "seed0": 346444258,
+  "prompt": "Pull both outer ruler segments through their real hinges until all three segments are straight. The ruler starts at a randomized tabletop pose and remains free to move; either hand may be used. Success is immediate when both absolute hinge angles reach 175–180 degrees; +180 and −180 are equivalent, and no release or stability hold is required."
+ },
+ {
+  "name": "t50_water_plant",
+  "split": "core",
+  "category": "core",
+  "steps": 417,
+  "seconds": 13.9,
+  "p75": 139,
+  "seed0": 1967864214,
+  "prompt": "Grasp and aim the spray bottle before pressing; pressing emits water immediately, and water that misses both the plant and soil fails the attempt."
+ },
+ {
+  "name": "eval_comb01_cover_pitcher_and_box",
+  "split": "transfer",
+  "category": "transfer_comb",
+  "steps": 1776,
+  "seconds": 59.2,
+  "p75": null,
+  "seed0": 1319034718,
+  "prompt": "First align and seat the pitcher lid, then release it and let it settle. Next align and seat the clear-box lid, release it and let it settle. Both lids must remain correctly seated on their own containers."
+ },
+ {
+  "name": "eval_comb02_open_laptop_and_click_mouse",
+  "split": "transfer",
+  "category": "transfer_comb",
+  "steps": 963,
+  "seconds": 32.1,
+  "p75": null,
+  "seed0": 1101649096,
+  "prompt": "Open the initially closed laptop to the requested angle with the right hand and hold it steadily. Then move the mouse onto its pad without pressing either button, and press the left button. Keep the laptop at the target angle."
+ },
+ {
+  "name": "eval_comb03_pass_block_and_close_box",
+  "split": "transfer",
+  "category": "transfer_comb",
+  "steps": 1215,
+  "seconds": 40.5,
+  "p75": null,
+  "seed0": 1405557482,
+  "prompt": "Pick up the left block with the left hand, hand it to the right hand in the middle, and release it stably inside the clear box. Then use the right hand to pick up the lid, align and close the box, and release."
+ },
+ {
+  "name": "eval_comb04_place_fruit_and_photograph_logo",
+  "split": "transfer",
+  "category": "transfer_comb",
+  "steps": 804,
+  "seconds": 26.8,
+  "p75": null,
+  "seed0": 526035309,
+  "prompt": "Pick the specified fruit, place it in the bucket and release it. Then pick up the camera, aim at the logo on the bucket and press the shutter."
+ },
+ {
+  "name": "eval_comb05_scrub_bottle_then_fill_cup",
+  "split": "transfer",
+  "category": "transfer_comb",
+  "steps": 2367,
+  "seconds": 78.9,
+  "p75": null,
+  "seed0": 1161835903,
+  "prompt": "Stabilize the bottle with the left hand and grasp the cleaning brush by its handle with the right hand. Scrub the lower, middle and upper bottle bands in order, then release both objects and leave the bottle upright and stable. Next, hold the mug under the faucet with the left hand and open the faucet with the right hand. Keep the stream entering the upright mug for 0.5 seconds, then place the mug on the marked counter pad outside the sink and close the faucet. Leave the scrubbed bottle upright."
+ },
+ {
+  "name": "eval_comb06_season_and_stir",
+  "split": "transfer",
+  "category": "transfer_comb",
+  "steps": 2349,
+  "seconds": 78.3,
+  "p75": null,
+  "seed0": 62123320,
+  "prompt": "Use the left hand for salt and the right hand for pepper. Pour both into the same open pot together, then put down and release the jars. Hold the pot with the left hand and stir with the right-hand spoon through all six angular sectors and more than 650 degrees, keeping the pot stable."
+ },
+ {
+  "name": "eval_flex01_compress_sponge_into_mug",
+  "split": "transfer",
+  "category": "transfer_flex",
+  "steps": 7200,
+  "seconds": 240,
+  "p75": null,
+  "seed0": 728471380,
+  "prompt": "Use the left hand to stabilize the YCB mug. With the right hand, physically grasp and compress the YCB sponge, insert it through the mug rim until it is mostly inside, then release both objects and leave the mug upright and stable."
+ },
+ {
+  "name": "eval_flex02_fold_towel_twice",
+  "split": "transfer",
+  "category": "transfer_flex",
+  "steps": 5400,
+  "seconds": 180,
+  "p75": null,
+  "seed0": 2096585776,
+  "prompt": "Using both hands, fold the flat towel in half once. Keep the folded towel on the table, rotate it 90 degrees in the plane, then fold it in half a second time and release it stable on the table."
+ },
+ {
+  "name": "eval_flex03_pack_pillow",
+  "split": "transfer",
+  "category": "transfer_flex",
+  "steps": 5400,
+  "seconds": 180,
+  "p75": null,
+  "seed0": 1021946236,
+  "prompt": "Use both hands to lift the foam pillow clear of the table, place it fully inside the open carton, release both hands, and keep it stable for one second."
+ },
+ {
+  "name": "eval_gen01_cover_lunchbox",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 630,
+  "seconds": 21.0,
+  "p75": null,
+  "seed0": 349608558,
+  "prompt": "Align the lunchbox lid and place it onto the lunchbox."
+ },
+ {
+  "name": "eval_gen02_open_trash_bin",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 375,
+  "seconds": 12.5,
+  "p75": null,
+  "seed0": 1479306752,
+  "prompt": "The trash bin is fixed after reset at a randomized tabletop pose and yaw. Open its hinged lid from closed to at least 75 degrees. Success is immediate when the physical lid reaches that opening. Either hand may be used; no assigned contact, release, or stable hold is required."
+ },
+ {
+  "name": "eval_gen03_orient_bottle_upright",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 222,
+  "seconds": 7.4,
+  "p75": null,
+  "seed0": 313703677,
+  "prompt": "Pick up the yellow mustard bottle and place it upright on the table with its bottom facing down. Release the bottle and keep it upright for 0.5 seconds."
+ },
+ {
+  "name": "eval_gen04_pass_glue_stick",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 585,
+  "seconds": 19.5,
+  "p75": null,
+  "seed0": 575696840,
+  "prompt": "Pick up the glue stick with the left hand, transfer it to the right hand in the middle, then place it stably inside the right tray and release it."
+ },
+ {
+  "name": "eval_gen05_set_mixer_knobs",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 1293,
+  "seconds": 43.1,
+  "p75": null,
+  "seed0": 958104147,
+  "prompt": "Use your left hand to turn the left knob counterclockwise and your right hand to turn the right knob clockwise, in either order. Set both displayed targets, release both knobs, and keep the settings stable."
+ },
+ {
+  "name": "eval_gen06_spray_shoe",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 417,
+  "seconds": 13.9,
+  "p75": null,
+  "seed0": 1015220344,
+  "prompt": "Grasp and aim the spray bottle at the shoe upper before squeezing the trigger. Keep spraying the shoe to complete the task; a spray that entirely misses the shoe upper fails the attempt."
+ },
+ {
+  "name": "eval_gen07_stack_boxes",
+  "split": "transfer",
+  "category": "transfer_gen",
+  "steps": 1161,
+  "seconds": 38.7,
+  "p75": null,
+  "seed0": 397588824,
+  "prompt": "Arrange the four package boxes into four distinct height layers with the large package box on the bottom layer, then keep the hand from touching the boxes for 0.5 seconds."
+ }
+]

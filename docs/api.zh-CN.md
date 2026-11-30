@@ -1,0 +1,407 @@
+# hiBench API 参考
+
+[English](./api.md) | 简体中文
+
+本页列出 hiBench 对外开放的接口：从 `hibench` 导入的内容、基准和 policy 要实现的接口约定、一个 episode
+期间评测器允许和拒绝的操作、结果和 episode 日志的格式，以及 CLI。[顶层包](#顶层包)下列出的所有内容都可以用
+`from hibench import ...` 导入。
+
+hiBench 依赖 [hiRobot](https://github.com/humanoidintelligence/hiRobot)。下文的 `Robot`、`Layer`、
+`Action`、`Observation` 和 `Embodiment` 来自 hiRobot，参考文档见 hiRobot 的 `docs/api.md`。
+
+## 目录
+
+- [顶层包](#顶层包)
+- [快速示例](#快速示例)
+- [Task 和 Episode](#task-和-episode)
+- [Benchmark](#benchmark)
+- [Evaluator](#evaluator)
+- [Policy](#policy)
+- [注册表和 entry point](#注册表和-entry-point)
+- [run_benchmark](#run_benchmark)
+- [结果](#结果)
+- [Episode 日志与续跑](#episode-日志与续跑)
+- [合并 worker](#合并-worker)
+- [置信区间（hibench.stats）](#置信区间hibenchstats)
+- [CLI](#cli)
+
+## 顶层包
+
+| 名字 | 类别 | 模块 | 用途 |
+|---|---|---|---|
+| `Benchmark` | 抽象类 | `hibench.benchmark` | 一个套件：评测协议加上世界，见 [Benchmark](#benchmark) |
+| `Policy` | 类 | `hibench.policy` | 被评测的系统，见 [Policy](#policy) |
+| `IdlePolicy` | 类 | `hibench.policies` | 内置的 `idle` policy |
+| `Evaluator` | 类（`hirobot.Layer`） | `hibench.evaluator` | 交给 policy 的机器人，见 [Evaluator](#evaluator) |
+| `EpisodeOver`, `ProtocolError` | 异常（`RuntimeError`） | `hibench.evaluator` | episode 结束后又发命令；违反评测协议 |
+| `Task`, `Episode`, `SelfReport` | dataclass | `hibench.types` | 套件列出的内容、告诉 policy 的内容、policy 自己声称的内容 |
+| `EpisodeRecord`, `TaskResult`, `SuiteResult` | dataclass | `hibench.types` | 结果，见[结果](#结果) |
+| `run_benchmark` | 函数 | `hibench.runner` | 在一个基准上运行 policy |
+| `run_spec`, `run_meta` | 函数 | `hibench.runner` | 一次运行的身份及其 `meta` |
+| `parse_task_ids` | 函数 | `hibench.runner` | `"0,3,5-9"` → `[0, 3, 5, 6, 7, 8, 9]`；`""` → `None`（全部） |
+| `EpisodeLog`, `read_episodes`, `check_resumable` | 类 / 函数 | `hibench.episodes` | 逐 episode 的 JSONL 日志与续跑 |
+| `register_benchmark`, `get_benchmark`, `make_benchmark`, `available_benchmarks` | 函数 | `hibench.registry` | 基准注册表 |
+| `register_policy`, `get_policy`, `make_policy`, `available_policies` | 函数 | `hibench.registry` | policy 注册表 |
+| `__version__` | str | `hibench` | 包版本 |
+
+`hibench.stats`（置信区间）和 `hibench.benchmarks.reach`（`ReachBenchmark`、`ReachRobot`）是公开模块，
+但没有在顶层重新导出。`import hibench` 会注册内置的基准和 policy，不导入任何仿真器、模型客户端或 agent SDK。
+
+## 快速示例
+
+```python
+from hibench import Policy, make_benchmark, run_benchmark
+from hirobot import Action, ControlMode
+
+
+def act(obs, episode):
+    return Action(mode=ControlMode.POSITION, joint_target=obs.extra["goal"])
+
+
+result = run_benchmark(make_benchmark("reach", trials=3), Policy(act=act))
+print(f"{result.success_rate:.0%} over {result.num_episodes} episodes")   # 100% over 9 episodes
+print(result.summary()["macro_success_rate"])                              # 1.0
+```
+
+`reach` 驱动把目标放在 `Observation.extra["goal"]` 里，所以这个 policy 能完成每个任务。真正的 policy
+读的是相机和指令。
+
+## Task 和 Episode
+
+### `Task`
+
+套件中的一个任务，由 `Benchmark.tasks()` 返回。
+
+| 字段 | 类型 | 默认值 | 含义 |
+|---|---|---|---|
+| `task_id` | `int` | | 在套件内的索引；跨运行保持不变 |
+| `name` | `str` | | 简短标识 |
+| `instruction` | `str` | `""` | 自然语言指令 |
+| `max_steps` | `int` | `0` | 步数预算；`0` 表示不限 |
+| `max_wall_s` | `float` | `0.0` | 墙钟时间预算，单位秒；`0` 表示不限。真机套件限制的是时间而不是步数 |
+| `trials` | `int` | `1` | 评测协议为这个任务运行的 episode 数 |
+| `tags` | `dict[str, str]` | `{}` | 用于报告的标签，例如 `{"suite": "libero_10"}`；`Benchmark.report_groups` 按它们求平均 |
+
+### `Episode`
+
+告诉 policy 的、关于它要运行的 episode 的信息。预算由评测器强制执行；传进来是为了让 policy 能据此规划。
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `benchmark` | `str` | 套件的注册名 |
+| `task` | `Task` | 任务 |
+| `trial` | `int` | 试验索引，`0 .. trials-1` |
+| `seed` | `int \| None` | 评测协议的种子；不管 `reset` 传入什么，评测器都用它 |
+| `max_steps` | `int \| None` | 步数预算，`None` 表示不限 |
+| `max_wall_s` | `float \| None` | 墙钟时间预算，`None` 表示不限 |
+| `instruction` | property | `task.instruction` |
+
+### `SelfReport`
+
+policy 对自己这个 episode 的声明（例如 agent 的 `finish` 调用）：`success: bool | None = None`，
+`summary: str = ""`。记录在该 episode 的 `self_success` / `self_summary` 中，与判定结果并列；从不计分。
+
+## Benchmark
+
+`Benchmark(**options)` 是一个套件：评测协议（哪些任务、多少次试验、每次试验用哪个种子、预算、判定结果），
+对仿真套件还包括世界。`options` 来自 `hibench run -o key=value` 或调用方，保存在 `self.options` 中；
+它们是这次运行身份的一部分。
+
+| 成员 | 类别 | 默认值 | 含义 |
+|---|---|---|---|
+| `name` | 类属性 | 由 `register_benchmark` 设置 | 注册名 |
+| `tasks() -> list[Task]` | 抽象方法 | | 全部任务，按 `task_id` 排序 |
+| `make_robot(task) -> Robot` | 方法 | 抛出 `NotImplementedError` | 为 `task` 构建一个**未连接**的场景，形式是 hiRobot 驱动。一个机器人服务该任务的所有试验 |
+| `episode_seed(task, trial) -> int \| None` | 方法 | `trial` | 评测器在这次试验中传给 `reset` 的种子。要遵循已发表的评测协议时覆盖它 |
+| `max_steps(task) -> int \| None` | 方法 | `task.max_steps or None` | 步数预算 |
+| `max_wall_s(task) -> float \| None` | 方法 | `task.max_wall_s or None` | 墙钟时间预算 |
+| `judge(robot, task, ended) -> bool` | 方法 | `robot.success` | 判定结果，在 policy 返回之后给出。`robot` 是评测器（成功已锁存）；`ended` 是 episode 停止的原因。真机套件会覆盖它，例如询问操作员 |
+| `metrics() -> dict[str, bool]` | 方法 | `{}` | 套件报告的逐 episode 指标，形式为 `name -> higher_is_better` |
+| `episode_metrics(robot, task, ended) -> dict[str, float]` | 方法 | `{}` | 在 `judge` 之后度量一个 episode。每个键都必须在 `metrics()` 中声明，否则运行抛出 `ValueError`。policy 抛异常的 episode 不调用它 |
+| `version` | 类属性 | `1` | 评测协议版本，记录在每个结果中。任何让旧分数不再可比的改动（夹爪约定、settle 步数、种子规则、预算）都要递增它；`merge` 和 `--resume` 拒绝合并不同版本 |
+| `report_groups` | 类属性 | `()` | 汇总时用来给任务分组的 `Task.tags` 键，例如 `("suite",)` |
+| `provides_robot` | 类属性 | `True` | 真机套件设为 `False`：由 policy 带来机器人（`Policy.robot()`） |
+| `stop_on_success` | 类属性 | `True` | 环境报告成功的那一步就结束 episode |
+| `task(task_id) -> Task` | 方法 | | 查找一个任务；不存在时抛出 `KeyError` |
+
+### 套件构建的驱动
+
+`make_robot` 返回一个代表场景的 hiRobot `Robot` 子类。评测器从它读取以下成员：
+
+| 成员 | 含义 |
+|---|---|
+| `simulated = True` | 标记为仿真器；只有仿真机器人才记录 `sim_s` |
+| `reset(seed)` | 按 `seed` 确定性地选择场景。参考评测代码中环境侧的设置（环境种子、settle 步数、图像翻转）放在这里 |
+| `_send_action(action)` | 推进仿真一步；更新 `success`、`done`、`reward` |
+| `_idle_step()` | 在上一条命令下度过一个控制周期（hiRobot SPI；默认什么也不做） |
+| `now()` | 仿真时间；评测器据此得到 `sim_s` |
+| `success`, `done`, `reward` | 每一步之后环境自己给出的结果 |
+| `hold()` | 以适合该机器人的方式让它保持静止 |
+
+在 `make_robot` 或驱动的 `connect` 里导入仿真器 SDK，这样列出基准时不需要仿真器。
+`hibench.benchmarks.reach.ReachRobot`（加上 `ReachBenchmark`）用约 100 行实现了一个完整的套件。
+
+## Evaluator
+
+`Evaluator(inner, stop_on_success=True, owns_body=True, clock=time.monotonic)` 是 `run_benchmark` 交给
+policy 的机器人。它是 `inner`（场景，或 policy 自己的机器人）之上的一个 `hirobot.Layer`，所以它本身就是一个
+`Robot`：policy 驱动它时不用任何基准 API。它没有覆盖的一切都原样转发：声明（`embodiment`、`action_modes`、
+`motion_spaces`、`direct_joints`……）、相机、麦克风和扬声器、`now()`、`get_observation()`、`get_status()`、
+`hold()`、`reward`、技能列表，以及 `estop()`（它会先停下 `inner`）。驱动额外添加的属性（例如 `instruction`）
+从 `inner` 读取。命令经由 `inner` 自己的 `send_action` 下发，所以它的安全门仍会检查这些命令。
+
+它改变的行为：
+
+| 调用 | episode 进行中 | episode 结束后 |
+|---|---|---|
+| `reset(seed)` | 用**评测协议的**种子复位 `inner`；忽略传入的参数。在任何动作之前的第二次复位不做任何事（如果急停让机器人进入了故障状态，则用同一个种子真正复位一次）。在动作之后复位抛出 `ProtocolError` | |
+| `send_action(action)` | 转发给 `inner`，然后计为一步；锁存成功并检查限额。在 `reset` 之前：`ProtocolError`。机器人处于故障状态时：`RobotFaultError`，不计步 | `EpisodeOver` |
+| `idle_step()` | 转发给 `inner` 并**计为一步**，与 `send_action` 相同：它会推进仿真，所以同样消耗预算。在 `reset` 之前：`ProtocolError` | `EpisodeOver` |
+| `set_gains(kp, kd)` | 转发 | `EpisodeOver` |
+| `run_robot_skill`, `run_onboard_skill`, `run_layer_skill` | 转发 | `EpisodeOver` |
+| `hold()`, `stop_*_skill()` | 转发 | 仍然允许，以便 policy 让真机稳定下来 |
+| `success` | 锁存：从环境第一次报告成功的那一步起为真，即使之后某一步又破坏了成功状态 | |
+| `done` | episode 结束后为 `True` | `True` |
+| `connect()` / `disconnect()` | 基准构建的场景：每个任务只连接一次；policy 的 `disconnect` 推迟到该任务的最后一个 episode，所以它仍在 policy 的线程上执行。policy 自己的机器人：直接透传 | |
+
+episode 在以下条件中最先满足的一个时结束，`ended` 记录原因：
+
+| `ended` | 时机 |
+|---|---|
+| `success` | 环境报告成功，且设置了 `stop_on_success` |
+| `done` | `inner.done`（环境自身的终止状态） |
+| `max_steps` | `steps >= max_steps`（自复位以来的动作数加空闲步数） |
+| `max_wall_s` | 自第一次复位以来的墙钟秒数 `>= max_wall_s` |
+| `policy_returned` | policy 在上述任一条件之前返回 |
+| `error` | policy 抛出异常，且开启了 `continue_on_error` |
+
+`EpisodeOver(reason)` 在 `.reason` 中携带 `ended` 的值。policy 捕获到它，或轮询到 `robot.done`，就应当返回。
+policy 在一个线程上驱动评测器：调用 `rollout` 的线程，或由 policy 持有、贯穿整个任务的一个线程。robosuite
+等仿真器把 GL 上下文绑定到创建场景的线程，所以 runner 从不自己连接、复位或推进场景。
+
+runner 调用 `begin(episode, last)`、`finish() -> ended` 和 `close()`；policy 从不需要它们。`steps`、
+`ended`、`wall_s` 和 `reset_now`（第一次复位时的 `inner.now()`）是可读属性。
+
+## Policy
+
+`Policy(act=None, **options)` 是被评测的系统：在一个 episode 中决定机器人做什么的任何东西，从脚本控制器到
+VLA 模型或 LLM agent。`options` 来自 `hibench run -p key=value` 或调用方，作为这次运行身份的一部分被记录，
+所以 policy 必须把能标识其模型的东西（checkpoint 路径或哈希）作为选项接收：选项相同的两次运行算作同一次运行。
+
+| 成员 | 类别 | 含义 |
+|---|---|---|
+| `name` | 类属性 | 注册名，由 `register_policy` 设置 |
+| `setup()` | 方法 | 在第一个 episode 之前调用一次（连接模型服务器等） |
+| `act(observation, episode) -> Action` | 方法 | 针对一个观测的动作，由默认的 `rollout` 每步调用一次。默认：构造时传入的 `act`；没有时抛出 `NotImplementedError` |
+| `rollout(robot, episode) -> SelfReport \| None` | 方法 | 在 `robot` 上运行一个 episode，结束后返回：`robot.done` 变为真、policy 放弃，或某条命令抛出 `EpisodeOver`（runner 也会捕获它）。默认：下面的循环 |
+| `robot() -> Robot` | 方法 | policy 自己的机器人，用于 `provides_robot = False` 的套件。默认：`NotImplementedError` |
+| `teardown()` | 方法 | 在最后一个 episode 之后调用一次，运行失败时也会调用 |
+
+默认的 `rollout` 先连接、复位，然后不断发送 `act(observation, episode)` 直到 `done`；`EpisodeOver` 结束循环：
+
+```python
+def rollout(self, robot, episode):
+    robot.connect()
+    try:
+        robot.reset(episode.seed)          # the evaluator uses the protocol's seed anyway
+        while not robot.done:
+            robot.send_action(self.act(robot.get_observation(), episode))
+    except EpisodeOver:
+        pass
+    finally:
+        robot.disconnect()                 # deferred to the task's last episode
+```
+
+因此逐步决策的 policy 传入 `act` 或覆盖 `act` 即可。这个循环不控制节拍，适合仿真器；真机上的 policy 自己控制
+节拍。不是每个观测输出一个动作的系统（agent、真机软件栈）改为覆盖 `rollout`。
+
+除 `EpisodeOver` 以外的异常会中止运行，除非设置了 `continue_on_error`；此时该 episode 记为失败，
+`ended = "error"`，异常信息写入 `error`。
+
+### `IdlePolicy` (`idle`)
+
+一个每步都把当前关节位置作为位置目标发送的 `Policy`。它什么都完成不了，所以每个 episode 都会耗尽预算。
+用它在没有模型的情况下检查套件的种子、预算和场景设置。
+
+## 注册表和 entry point
+
+基准和 policy 按名字查找。内置的在导入 `hibench` 时注册；其他包通过 entry point 添加自己的，在第一次查找
+未知名字时（以及调用 `available_*()` 时）加载：
+
+```toml
+[project.entry-points."hibench.benchmarks"]
+mybench = "mypkg.bench:MyBenchmark"
+
+[project.entry-points."hibench.policies"]
+mypolicy = "mypkg.policy:MyPolicy"
+```
+
+| 函数 | 含义 |
+|---|---|
+| `register_benchmark(name)` / `register_policy(name)` | 类装饰器；设置 `cls.name`。名字已被占用时抛出 `ValueError`，类不是 `Benchmark` / `Policy` 时抛出 `TypeError` |
+| `get_benchmark(name)` / `get_policy(name)` | 返回类；找不到时抛出列出可用名字的 `KeyError` |
+| `make_benchmark(name, **options)` / `make_policy(name, **options)` | 构造一个实例 |
+| `available_benchmarks()` / `available_policies()` | 排好序的名字，包括 entry point 提供的 |
+
+把重量级导入（仿真器、torch、模型客户端、agent SDK）放在 entry point 指向的模块之外，或放进函数内部，这样
+`hibench list` 保持快速，也能在没有它们时工作。
+
+## run_benchmark
+
+```python
+run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
+              continue_on_error=False, on_episode=None, meta=None, done=()) -> SuiteResult
+```
+
+| 参数 | 含义 |
+|---|---|
+| `task_ids` | 要运行的任务；`None` 运行全部。每个 worker 传入一个切片，再[合并](#合并-worker)结果 |
+| `trials` | 每个任务的 episode 数；`None` 使用各任务的 `trials` |
+| `max_steps` | 覆盖步数预算；`None` 使用 `Benchmark.max_steps(task)` |
+| `continue_on_error` | 把 policy 抛异常的 episode 记为失败（`ended = "error"`）并继续。默认关闭，这样模型服务器挂掉时运行会停止，而不是记一串零分 |
+| `on_episode` | 每个 episode 之后以 `(task, record)` 调用，例如一个 `EpisodeLog` |
+| `meta` | 写入结果 `meta` 的额外条目 |
+| `done` | 已经运行过的 episode（续跑的日志）。它们的 `(task_id, trial)` 对会被跳过并保留在结果中；所有试验都已完成的任务根本不会构建 |
+
+调用顺序：`policy.setup()`；每个任务，`make_robot(task)`（或 `policy.robot()`）包装进一个 `Evaluator`；
+每次试验，`begin` → `policy.rollout` → `finish` → `judge` → `episode_metrics`；然后每个任务调用 `close()`，
+最后调用 `policy.teardown()`。
+
+`run_spec(benchmark, policy, *, trials=None, max_steps=None)` 返回决定两次运行是否为同一次运行的内容：基准名字和
+`version`、基准选项、policy 名字和选项，以及 `trials` / `max_steps` 覆盖值。`run_meta(...)` 再加上切片和环境，
+见[结果](#结果)。
+
+## 结果
+
+### `EpisodeRecord`
+
+一个 episode，由评测器判定。
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `task_id`, `trial`, `seed` | `int`, `int`, `int \| None` | 是哪个 episode |
+| `success` | `bool` | 判定结果（`Benchmark.judge`）；`ended = "error"` 时为 `False` |
+| `ended` | `str` | 结束原因：`success`、`done`、`max_steps`、`max_wall_s`、`policy_returned` 或 `error`（见 [Evaluator](#evaluator)） |
+| `error` | `str` | `ended = "error"` 时为 `"<Exception>: <message>"` |
+| `steps` | `int` | 自复位以来的动作数加空闲步数 |
+| `sim_s` | `float \| None` | 从复位到结束的仿真秒数（`now()` 之差）；机器人不是 `simulated` 时为 `None` |
+| `wall_s` | `float` | 从复位到结束的墙钟秒数。它包括推理、渲染和调度，所以只在相同硬件上比较；`steps` 和 `sim_s` 可以跨机器比较 |
+| `reward` | `float` | 环境最后的 `reward` |
+| `self_success`, `self_summary` | `bool \| None`, `str` | policy 的 `SelfReport`；从不计分 |
+| `metrics` | `dict[str, float]` | 基准的 `episode_metrics` |
+
+### `TaskResult`
+
+`task_id`、`name`、`instruction`、`episodes`（预期的试验数）、`successes` 和 `records`（它的
+`EpisodeRecord`）。属性：`success_rate`、`success_ci95`（Wilson 区间，见 [stats](#置信区间hibenchstats)）和
+`metrics`（每个指标在报告它的 episode 上的均值）。每次读取时都从 `records` 重新计算汇总值，所以合并后和重新加载的
+结果与新跑出的结果一致。
+
+### `SuiteResult`
+
+| 成员 | 含义 |
+|---|---|
+| `benchmark`, `tasks`, `episodes`, `meta` | 字段：名字、`TaskResult` 列表、`EpisodeRecord` 列表、运行是如何产生的 |
+| `num_episodes`, `successes`, `success_rate`, `metrics` | 在已运行的 episode 上统计（微平均） |
+| `complete` | 套件的每个任务都跑完了所有试验。对切片、未完成的运行，或没有 `meta["suite_task_ids"]` 的结果为 `False` |
+| `summary() -> dict` | 套件的平均值，见下文；除非 `complete`，否则平均值为 `None` |
+| `groups() -> dict` | 按每个 `report_groups` 键和标签值，给出该组任务的同样的 dict；任务没有全部运行的组，平均值为 `None` |
+| `to_dict()` / `from_dict(data)` | 汇总 JSON（`hibench run --out`），以及反向转换 |
+| `merge(parts)` | 类方法，见[合并 worker](#合并-worker) |
+
+`summary()` 以及 `groups()` 中的每个组：
+
+| 键 | 含义 |
+|---|---|
+| `complete` | 该组的所有任务都跑完了所有试验 |
+| `tasks`, `tasks_complete`, `tasks_expected` | 已有的任务数、已完成的任务数，以及套件或组中的任务数 |
+| `episodes` | 已有的 episode 数 |
+| `micro_success_rate`, `micro_ci95` | 所有 episode 合在一起的成功率，及其 Wilson 区间 |
+| `macro_success_rate`, `macro_ci95` | 各任务成功率的均值，及其分层区间。与论文中按任务平均的数值比较时用这个 |
+
+不完整的集合对这四项都报告 `None`，而不是对已运行部分求平均：部分均值看起来像套件分数，但它不是。每个任务的
+试验数相同时两个成功率相等；它们的区间不同。
+
+`meta` 包含：
+
+| 键 | 含义 |
+|---|---|
+| `schema_version` | 结果文件的布局版本（`1`） |
+| `spec` | 这次运行的身份，来自 `run_spec`：`benchmark`、`benchmark_version`、`options`、`policy`、`policy_options`、`trials`、`max_steps` |
+| `task_ids` | 这次运行覆盖的任务 |
+| `suite_task_ids`, `groups` | 整个套件的任务 id，以及每个 `report_groups` 键和标签值包含的任务 id；用于 `complete` |
+| `versions` | `hibench`、`hirobot`、`python` 和 `git`（hiBench checkout 的 commit，有本地修改时带 `-dirty`；已安装的包为 `null`） |
+| `host`, `started`, `finished` | 机器，ISO-8601 UTC 时间 |
+| `resumed_episodes` | `--resume` 时从日志中取回的 episode 数 |
+| `hosts`, `workers`, `wall_s`, `episodes_per_hour` | 合并之后才有；后两项需要 `--wall-s` |
+
+## Episode 日志与续跑
+
+`hibench run` 在每个 episode 结束时追加一行 JSON。第一行是 `{"header": meta}`（这次运行的 `meta`）；之后每行是
+一个 `EpisodeRecord`。每行写入后立即 flush 并同步到磁盘，所以崩溃最多丢失正在运行的那个 episode。
+
+| 名字 | 含义 |
+|---|---|
+| `EpisodeLog(path, meta)` | 只追加的写入器，用作 `on_episode` 回调。文件是新的或为空时写入 header；已有的日志保留它的 header。追加前会截掉被截断的最后一行。是上下文管理器；`close()` |
+| `read_episodes(path) -> (header, records)` | 读取日志。没有换行符的最后一行（写到一半时崩溃）会被丢弃并给出警告，它的 episode 会重新运行。任何其他无法读取的行，或缺少 header，都抛出 `ValueError` |
+| `check_resumable(header, meta, path)` | 抛出 `ValueError`，列出不同的 `spec` 键；header 没有 spec 时也抛出 |
+
+在 Python 中续跑：
+
+```python
+header, done = read_episodes("run.episodes.jsonl")
+check_resumable(header, run_meta(bench, policy), "run.episodes.jsonl")
+result = run_benchmark(bench, policy, done=done, on_episode=EpisodeLog("run.episodes.jsonl", header))
+```
+
+## 合并 worker
+
+`SuiteResult.merge(parts)` 合并多个 worker 的结果，这些 worker 各自运行同一次运行的一个切片（`--tasks`），或分摊了
+同一个任务的试验。它按任务求和并保留每个 episode。以下情况抛出 `ValueError`：
+
+- `parts` 为空，或其中的基准名字不同；
+- 某个部分没有 `meta["spec"]`（在记录运行 spec 之前写入的）：它无法判断这些部分是否来自同一次运行，所以不去猜；
+- spec 不同（错误信息会列出不同的键）：把不同 checkpoint、选项或评测协议版本合在一起，得到的数字不属于任何一次运行；
+- 两个部分报告了相同的 `(task_id, trial)`。
+
+`task_ids`、主机和时间可以不同。合并后的 `meta` 保留 spec、`task_ids` 的并集、排好序的 `hosts`、最早的
+`started`、最晚的 `finished` 以及 `workers` 数量。
+
+## 置信区间（hibench.stats）
+
+只依赖标准库。机器人套件每个任务跑 20 到 50 次试验，成功率常接近 0 或 1，此时正态近似的区间宽度会坍缩为零；
+这些区间在那里仍保持覆盖率。
+
+| 函数 | 含义 |
+|---|---|
+| `wilson_interval(successes, n, confidence=0.95) -> (low, high)` | Wilson score 区间；`n = 0` 时为 `(0.0, 1.0)`。用于单个任务和合并后的（微平均）成功率 |
+| `stratified_interval(counts, confidence=0.95) -> (low, high)` | 用于各任务成功率的宏平均；`counts` 为 `[(successes, n), ...]`。每个任务的方差使用 Agresti-Coull 调整（Wilson 中心），所以处于 0/n 或 n/n 的任务仍会增加宽度。以原始宏平均为中心，截断到 `[0, 1]`。没有任务或某个任务 `n = 0` 时抛出 `ValueError` |
+| `consistent_with(successes, n, reference_rate, confidence=0.95) -> bool` | 已发表的成功率是否落在本次运行的 Wilson 区间内：用来检查移植是否复现了基线 |
+
+## CLI
+
+```
+hibench list                                   # registered benchmarks
+hibench policies                               # registered policies
+hibench tasks BENCH [-o KEY=VALUE ...]         # a benchmark's tasks
+hibench run BENCH --policy NAME [options]      # evaluate
+hibench merge A.json B.json ... [--wall-s S] [--out OUT.json]
+```
+
+`hibench run` 的选项：
+
+| 选项 | 含义 |
+|---|---|
+| `--policy NAME` | 已注册的 policy（必填） |
+| `-o`, `--option KEY=VALUE` | 基准选项，可重复。值能按 JSON 解析时就按 JSON 解析（`trials=5` 是 int，`suite=libero_10` 是字符串） |
+| `-p`, `--policy-option KEY=VALUE` | policy 选项，可重复，解析方式相同 |
+| `--tasks IDS` | 任务 id 和范围，例如 `0-9` 或 `0,2,4`；默认全部 |
+| `--trials N` | 每个任务的 episode 数；默认取评测协议的设定 |
+| `--max-steps N` | 覆盖步数预算；默认使用每个任务的预算 |
+| `--continue-on-error` | 把 policy 抛异常的 episode 记为失败并继续 |
+| `--out X.json` | 写入汇总 JSON（`SuiteResult.to_dict()`） |
+| `--episodes P.jsonl` | episode 日志；配合 `--out X.json` 时默认为 `X.episodes.jsonl` |
+| `--resume` | 继续同一次运行的 episode 日志，跳过已记录的 episode。不加此选项时，已存在的非空日志会报错：不追加也不覆盖任何内容 |
+
+`run` 每个 episode 打印一行，然后打印每个任务的成功率及其 95% 区间、每个报告分组，以及套件的微平均和宏平均（或
+`partial (k/n tasks complete)`）。`merge --wall-s` 记录整个运行的墙钟时间和每小时 episode 数。
