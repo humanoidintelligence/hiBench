@@ -99,6 +99,9 @@ hiBench 为 agent 和人形机器人而建。被评测的系统可以是每步�
 | `reach` | 玩具 | 无依赖的测试用玩具套件 | [reach.zh-CN.md](docs/benchmarks/reach.zh-CN.md) |
 | `metaworld` | 单臂 | Meta-World MT50（Sawyer，50 个任务） | [metaworld.zh-CN.md](docs/benchmarks/metaworld.zh-CN.md) |
 | `libero` | 单臂 | LIBERO spatial / object / goal / 10 / 90（Franka） | [libero.zh-CN.md](docs/benchmarks/libero.zh-CN.md) |
+| `libero_plus` | 单臂 | LIBERO-Plus，4 个套件约 1 万个扰动变体（经 `vla_eval`） | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
+| `libero_pro` | 单臂 | LIBERO-PRO，物体替换 / OOD 套件，10 个任务 x 50（经 `vla_eval`） | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
+| `libero_mem` | 单臂 | LIBERO-Mem，10 个依赖记忆的任务 x 50（经 `vla_eval`） | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
 | `vla_arena` | 单臂 | VLA-Arena，170 个 Franka 任务（11 个子套件 x 3 个难度） | [vla_arena.zh-CN.md](docs/benchmarks/vla_arena.zh-CN.md) |
 | `robotwin` | 双臂 | RoboTwin 2.0，50 个双臂任务，Easy / Hard | [robotwin.zh-CN.md](docs/benchmarks/robotwin.zh-CN.md) |
 | `domino` | 双臂 | DOMINO，基于 RoboTwin 2.0 的 35 个动态物体任务 | [robotwin.zh-CN.md#domino](docs/benchmarks/robotwin.zh-CN.md#domino) |

@@ -124,6 +124,9 @@ loco-manipulation, dexterous hands) and also cover the standard arm benchmarks.
 | `reach` | Toy | Dependency-free toy suite for tests | [reach.md](docs/benchmarks/reach.md) |
 | `metaworld` | Single arm | Meta-World MT50 (Sawyer, 50 tasks) | [metaworld.md](docs/benchmarks/metaworld.md) |
 | `libero` | Single arm | LIBERO spatial / object / goal / 10 / 90 (Franka) | [libero.md](docs/benchmarks/libero.md) |
+| `libero_plus` | Single arm | LIBERO-Plus, ~10k perturbation variants of 4 suites (via `vla_eval`) | [vla_eval.md](docs/benchmarks/vla_eval.md) |
+| `libero_pro` | Single arm | LIBERO-PRO, object-replacement / OOD suites, 10 tasks x 50 (via `vla_eval`) | [vla_eval.md](docs/benchmarks/vla_eval.md) |
+| `libero_mem` | Single arm | LIBERO-Mem, 10 memory-dependent tasks x 50 (via `vla_eval`) | [vla_eval.md](docs/benchmarks/vla_eval.md) |
 | `vla_arena` | Single arm | VLA-Arena, 170 Franka tasks (11 suites x 3 levels) | [vla_arena.md](docs/benchmarks/vla_arena.md) |
 | `robotwin` | Dual arm | RoboTwin 2.0, 50 dual-arm tasks, Easy / Hard | [robotwin.md](docs/benchmarks/robotwin.md) |
 | `domino` | Dual arm | DOMINO, 35 dynamic-object tasks on RoboTwin 2.0 | [robotwin.md#domino](docs/benchmarks/robotwin.md#domino) |
