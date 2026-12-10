@@ -1,4 +1,4 @@
-# hiBench: A Unified Benchmark Layer for Evaluating Robot Policies
+# 👋 hiBench: A Unified Benchmark Layer for Evaluating Robot Policies
 
 <div align="center">
 
