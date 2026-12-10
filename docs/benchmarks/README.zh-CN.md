@@ -14,28 +14,32 @@
 
 ## 套件
 
-| 名称 | 套件 | 协议来源 | Extra | 指南 |
-| --- | --- | --- | --- | --- |
-| `reach` | 无依赖的测试用玩具套件 | 无 | 无 | [reach.zh-CN.md](reach.zh-CN.md) |
-| `metaworld` | Meta-World MT50（Sawyer，50 个任务，4 个难度档） | starVLA 的 MT50 评测：种子 4042，10 次试验，400 步 | `metaworld` | [metaworld.zh-CN.md](metaworld.zh-CN.md) |
-| `libero` | LIBERO spatial / object / goal / 10 / 90（Franka，robosuite 1.4） | openpi 的 LIBERO 客户端：50 次试验，环境种子 7，按子套件设步数预算 | `libero` | [libero.zh-CN.md](libero.zh-CN.md) |
-| `vla_arena` | VLA-Arena，170 个 Franka 任务（11 个子套件 x 3 个难度） | VLA-Arena 的评测器：10 次试验，300 / 600 步 | `vla_arena` | [vla_arena.zh-CN.md](vla_arena.zh-CN.md) |
-| `robotwin` | RoboTwin 2.0，50 个双臂任务，Easy / Hard（SAPIEN） | RoboTwin 在 `ea8b2112` 的评测：在专家能解的种子上跑 100 次试验 | `robotwin` | [robotwin.zh-CN.md](robotwin.zh-CN.md) |
-| `domino` | DOMINO，基于 RoboTwin 2.0 的 35 个动态物体任务 | DOMINO 在 `9c94f2d3` 的固定 episode 评测 | `robotwin` | [robotwin.zh-CN.md](robotwin.zh-CN.md#domino) |
-| `robodojo` | RoboDojo，5 个能力维度的 54 个双臂任务（2 x ARX X5，Isaac Sim 5.1） | RoboDojo 在 `c3af1ac` 的评测：固定评测布局上 25 / 50 次试验，按任务的步数预算，带部分得分的 `score` | `robodojo` | [robodojo.zh-CN.md](robodojo.zh-CN.md) |
-| `adroit` | Adroit 灵巧手：pen、door、hammer（relocate 可选），Gymnasium-Robotics v1 | DP3 的 Adroit runner：20 次试验，每个动作 2 个环境步；`-o protocol=d4rl` 用 D4RL / DAPG 的协议 | `adroit` | [adroit.zh-CN.md](adroit.zh-CN.md) |
-| `handson` | HandsOn，66 个双臂灵巧操作任务，Core-50 + Transfer-16（ROKAE AR5 + Wuji 灵巧手，Isaac Sim 5.1） | HandsOn 在 `c2d39af` 的 `handson-eval-v1` 协议：Core-50 x 100 / Transfer-16 x 50，固定公开种子，3xP75 步预算，EEF52 接口 | 无（Isaac Sim） | [handson.zh-CN.md](handson.zh-CN.md) |
-| `robocasa` | RoboCasa GR-1 桌面任务，24 个（Fourier GR-1） | GR00T 的 RoboCasa 评测：50 次试验，720 步 | `robocasa` | [robocasa.zh-CN.md](robocasa.zh-CN.md) |
-| `simple` | SIMPLE G1 全身 Teleop，12 个任务（MuJoCo + Isaac Sim 4.5） | SIMPLE 的 `eval-decoupled-wbc` 客户端 | 无（SIMPLE 自己的环境） | [simple.zh-CN.md](simple.zh-CN.md) |
-| `egobench` | EgoBench，12 个任务（Unitree H1 + Inspire 手，Isaac Lab 1.2） | EgoVLA 的评测 | 无（Isaac Sim） | [egobench.zh-CN.md](egobench.zh-CN.md) |
-| `bigym` | BiGym 2.0，20 个移动操作任务（Unitree G1 + Dex1，GR00T-WBC 下半身，MuJoCo 3.8） | BiGym 2.0 在 `db8c137` 冻结的评测协议：种子 620000 起 100 次试验，按任务的步数预算，`fell` 指标 | 无（BiGym 自己的环境） | [bigym.zh-CN.md](bigym.zh-CN.md) |
-| `locomanilab` | LocoManiLab，234 个移动操作任务（Unitree G1，SONIC / HEFT / AMO WBC，robosuite，MuJoCo 3.3） | LocoManiLab 在 `306d62d` 的自带评测：每个任务用自己的试次和步数预算，`genuine` 指标 | 无（LocoManiLab 自己的环境） | [locomanilab.zh-CN.md](locomanilab.zh-CN.md) |
-| `robocasa365` | RoboCasa365 target50，50 个移动操作厨房任务（PandaOmron，robosuite 1.5） | RoboCasa365 的 openpi 评测，固定在 `e1e5355`：50 次试验，各任务自带 horizon | `robocasa365` | [robocasa365.zh-CN.md](robocasa365.zh-CN.md) |
-| `vln_ce` | VLN-CE R2R / RxR 导航（habitat-sim 0.1.7） | VLN-CE 在 `729d141` 的评测：500 步，3 m 内算成功 | `vln_ce` | [vln_ce.zh-CN.md](vln_ce.zh-CN.md) |
-| `vla_eval` | vla-evaluation-harness 的仿真器：SimplerEnv、LIBERO 系列、RoboCasa v0.2（PandaOmron）、CALVIN | vla-eval 自己在 `b04a26b` 的 `StepBenchmark` | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
+| 名称 | 类型 | 套件 | 协议来源 | Extra | 指南 |
+| --- | --- | --- | --- | --- | --- |
+| `reach` | 玩具 | 无依赖的测试用玩具套件 | 无 | 无 | [reach.zh-CN.md](reach.zh-CN.md) |
+| `metaworld` | 单臂 | Meta-World MT50（Sawyer，50 个任务，4 个难度档） | starVLA 的 MT50 评测：种子 4042，10 次试验，400 步 | `metaworld` | [metaworld.zh-CN.md](metaworld.zh-CN.md) |
+| `libero` | 单臂 | LIBERO spatial / object / goal / 10 / 90（Franka，robosuite 1.4） | openpi 的 LIBERO 客户端：50 次试验，环境种子 7，按子套件设步数预算 | `libero` | [libero.zh-CN.md](libero.zh-CN.md) |
+| `libero_plus` | 单臂 | LIBERO-Plus，4 个套件约 1 万个扰动变体（经 `vla_eval`） | vla-eval 在 `b04a26b` 的 `libero_plus/all.yaml`：每个变体 1 次试验，按子套件设步数预算 | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
+| `libero_pro` | 单臂 | LIBERO-PRO，物体替换 / OOD 套件，10 个任务 x 50（经 `vla_eval`） | vla-eval 在 `b04a26b` 的 `libero_pro/eval.yaml`：50 次试验，按子套件设步数预算 | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
+| `libero_mem` | 单臂 | LIBERO-Mem，10 个依赖记忆的任务 x 50（经 `vla_eval`） | vla-eval 在 `b04a26b` 的 `libero_mem/eval.yaml`：50 次试验，1000 步 | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
+| `vla_arena` | 单臂 | VLA-Arena，170 个 Franka 任务（11 个子套件 x 3 个难度） | VLA-Arena 的评测器：10 次试验，300 / 600 步 | `vla_arena` | [vla_arena.zh-CN.md](vla_arena.zh-CN.md) |
+| `robotwin` | 双臂 | RoboTwin 2.0，50 个双臂任务，Easy / Hard（SAPIEN） | RoboTwin 在 `ea8b2112` 的评测：在专家能解的种子上跑 100 次试验 | `robotwin` | [robotwin.zh-CN.md](robotwin.zh-CN.md) |
+| `domino` | 双臂 | DOMINO，基于 RoboTwin 2.0 的 35 个动态物体任务 | DOMINO 在 `9c94f2d3` 的固定 episode 评测 | `robotwin` | [robotwin.zh-CN.md](robotwin.zh-CN.md#domino) |
+| `robodojo` | 双臂 | RoboDojo，5 个能力维度的 54 个双臂任务（2 x ARX X5，Isaac Sim 5.1） | RoboDojo 在 `c3af1ac` 的评测：固定评测布局上 25 / 50 次试验，按任务的步数预算，带部分得分的 `score` | `robodojo` | [robodojo.zh-CN.md](robodojo.zh-CN.md) |
+| `adroit` | 灵巧手 | Adroit 灵巧手：pen、door、hammer（relocate 可选），Gymnasium-Robotics v1 | DP3 的 Adroit runner：20 次试验，每个动作 2 个环境步；`-o protocol=d4rl` 用 D4RL / DAPG 的协议 | `adroit` | [adroit.zh-CN.md](adroit.zh-CN.md) |
+| `handson` | 双臂灵巧手 | HandsOn，66 个双臂灵巧操作任务，Core-50 + Transfer-16（ROKAE AR5 + Wuji 灵巧手，Isaac Sim 5.1） | HandsOn 在 `c2d39af` 的 `handson-eval-v1` 协议：Core-50 x 100 / Transfer-16 x 50，固定公开种子，3xP75 步预算，EEF52 接口 | 无（Isaac Sim） | [handson.zh-CN.md](handson.zh-CN.md) |
+| `robocasa` | 人形 | RoboCasa GR-1 桌面任务，24 个（Fourier GR-1） | GR00T 的 RoboCasa 评测：50 次试验，720 步 | `robocasa` | [robocasa.zh-CN.md](robocasa.zh-CN.md) |
+| `simple` | 人形 | SIMPLE G1 全身 Teleop，12 个任务（MuJoCo + Isaac Sim 4.5） | SIMPLE 的 `eval-decoupled-wbc` 客户端 | 无（SIMPLE 自己的环境） | [simple.zh-CN.md](simple.zh-CN.md) |
+| `egobench` | 人形 | EgoBench，12 个任务（Unitree H1 + Inspire 手，Isaac Lab 1.2） | EgoVLA 的评测 | 无（Isaac Sim） | [egobench.zh-CN.md](egobench.zh-CN.md) |
+| `bigym` | 人形 | BiGym 2.0，20 个移动操作任务（Unitree G1 + Dex1，GR00T-WBC 下半身，MuJoCo 3.8） | BiGym 2.0 在 `db8c137` 冻结的评测协议：种子 620000 起 100 次试验，按任务的步数预算，`fell` 指标 | 无（BiGym 自己的环境） | [bigym.zh-CN.md](bigym.zh-CN.md) |
+| `locomanilab` | 人形 | LocoManiLab，234 个移动操作任务（Unitree G1，SONIC / HEFT / AMO WBC，robosuite，MuJoCo 3.3） | LocoManiLab 在 `306d62d` 的自带评测：每个任务用自己的试次和步数预算，`genuine` 指标 | 无（LocoManiLab 自己的环境） | [locomanilab.zh-CN.md](locomanilab.zh-CN.md) |
+| `robocasa365` | 移动操作臂 | RoboCasa365 target50，50 个移动操作厨房任务（PandaOmron，robosuite 1.5） | RoboCasa365 的 openpi 评测，固定在 `e1e5355`：50 次试验，各任务自带 horizon | `robocasa365` | [robocasa365.zh-CN.md](robocasa365.zh-CN.md) |
+| `vln_ce` | 导航 | VLN-CE R2R / RxR 导航（habitat-sim 0.1.7） | VLN-CE 在 `729d141` 的评测：500 步，3 m 内算成功 | `vln_ce` | [vln_ce.zh-CN.md](vln_ce.zh-CN.md) |
+| `vla_eval` | 单臂、移动操作臂 | vla-evaluation-harness 的仿真器：SimplerEnv、LIBERO 系列、RoboCasa v0.2（PandaOmron）、CALVIN | vla-eval 自己在 `b04a26b` 的 `StepBenchmark` | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
 
 状态：每个套件都有针对假仿真器的测试，不装仿真器也能跑。除 EgoBench（还没在 Isaac Sim 中跑过）和 `vla_eval` 下的
-SimplerEnv 外，都已在真实仿真器中用 `idle` policy 通过冒烟测试。还没有任何套件有模型基线。
+SimplerEnv 外，都已在真实仿真器中用 `idle` policy 通过冒烟测试。还没有任何套件有模型基线。BiGym 2.0 的页面列出了论文在 9 个任务上
+发表的成功率（[Table II](bigym.zh-CN.md#已发表的数字)），可以拿来对照。
 
 ## 安装套件
 
@@ -88,6 +92,13 @@ print(consistent_with(result.successes, result.num_episodes, 0.9685))  # 论文�
 
 ## 添加基准
 
+> [!TIP]
+> **欢迎提交 pull request。** 一个新套件、一个对照已发表数值检查过的移植，或对某个协议的修正，都让机器人评测离"分数能在
+> 论文之间比较"更近一步。提交 pull request 前，请阅读[贡献指南](../../CONTRIBUTING.zh-CN.md)：每类改动需要什么。
+
+一个套件就是一个描述场景的 hiRobot 驱动，加一个描述协议的 `Benchmark` 子类，按名称注册，仿真器 SDK 作为 extra，并有一个
+不需要它也能跑的测试。API 参考中的 [Benchmark](../api.zh-CN.md#benchmark) 列出了所有钩子。
+
 1. **把场景写成一个 hiRobot 驱动**：一个 `simulated = True` 的 `hirobot.Robot` 子类，在 `reset` 和 `_send_action` 里设置
    `success` / `done` / `reward`，实现 `_idle_step()` 和 `now()`（仿真时间），并让 `reset(seed)` 是确定的。参考评测客户端对
    环境做的事（环境种子、稳定步数、图像翻转、夹爪约定）放在这里；模型需要的处理（归一化、缩放、action chunk）不放这里。
@@ -103,4 +114,4 @@ print(consistent_with(result.successes, result.num_episodes, 0.9685))  # 论文�
 5. **不用仿真器测试它**，对着一个假环境对象：动作和观测的映射、种子到初始状态、成功和 `done`、`hold`、`idle_step`，以及一次用
    `idle` policy 的 `run_benchmark`。再加一个在真实仿真器上的冒烟测试，没装仿真器时跳过。
 6. **写文档**：一篇 `docs/benchmarks/<name>.md` 页面及其中文版 `<name>.zh-CN.md`（协议及其来源、接口、选项、环境、冒烟
-   测试命令、状态），在上面的表格中加一行，在 README 的基准表格中加一行。
+   测试命令、状态），并在上面的表格中加一行。

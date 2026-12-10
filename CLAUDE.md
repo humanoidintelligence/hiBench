@@ -128,10 +128,14 @@ For development, install hiRobot editable from a sibling checkout first
 
 License (Apache-2.0), `src/hibench` layout, ruff line-length 100 / py39 and the
 README mirror the sibling hiRobot / hiVLA / hiAgent / hiWBC repos. User docs are
-`README.md` and `docs/`: `docs/api.md` (public API) and `docs/benchmarks/` (`README.md`
-with the suite table, shared install steps and how to add a suite; one `<suite>.md` per
-suite: protocol and its source, interface, options, environment, smoke run, status). A
-new suite adds its page there, a row to that table, and a row to the README's table.
+`README.md` and `docs/`: `docs/getting_started.md` (after the README's quick start: long
+runs, writing a policy), `docs/architecture.md` (core concepts, repository tree),
+`docs/api.md` (public API) and `docs/benchmarks/` (`README.md` with the suite table, shared
+install steps and how to add a suite; one `<suite>.md` per suite: protocol and its source,
+interface, options, environment, smoke run, status). A new suite adds its page there and a
+row to that table; the README only links the table (and shows a gallery tile if it has
+one). The README answers what hiBench is and how to run a first example; details go to
+`docs/`.
 `CONTRIBUTING.md` and `CHANGELOG.md` sit at the root. Docs are bilingual: each English page
 (`README.md`, `CONTRIBUTING.md`, every page under `docs/`) has a Chinese `*.zh-CN.md` next
 to it, with hiRobot's language-switch line under the title, and the two are kept in sync

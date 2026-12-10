@@ -8,7 +8,9 @@
 
 [OpenMOSS Group](https://openmoss.ai) / [Shanghai Innovation Institute](https://www.sii.edu.cn/) / [Fudan University](https://www.fudan.edu.cn/en/)
 
-[English](./README.md) | **简体中文** · **文档：** [基准](docs/benchmarks/README.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md)
+[English](./README.md) | **简体中文** · **文档：** [基准](docs/benchmarks/README.zh-CN.md) · [入门](docs/getting_started.zh-CN.md) · [架构](docs/architecture.zh-CN.md) · [API 参考](docs/api.zh-CN.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md)
+
+**配套项目：** [hiRobot](https://github.com/humanoidintelligence/hiRobot) · [hiWBC](https://github.com/humanoidintelligence/hiWBC) · [hiVLA](https://github.com/humanoidintelligence/hiVLA) · [hiAgent](https://github.com/humanoidintelligence/hiAgent)
 
 <!-- gallery:start -->
 <table>
@@ -37,16 +39,11 @@
 <summary><b>目录</b></summary>
 
 - [简介](#简介)
-- [支持的基准](#支持的基准)
-- [快速开始](#快速开始)
-  - [不用仿真器](#不用仿真器)
-  - [在 Python 中使用](#在-python-中使用)
-  - [在仿真器套件上运行](#在仿真器套件上运行)
-  - [长时间运行：续跑和拆分](#长时间运行续跑和拆分)
 - [架构](#架构)
 - [仓库结构](#仓库结构)
-- [编写 policy](#编写-policy)
-- [添加新基准](#添加新基准)
+- [支持的基准](#支持的基准)
+- [快速开始](#快速开始)
+- [下一步](#下一步)
 - [联系方式](#联系方式)
 - [引用](#引用)
 - [致谢](#致谢)
@@ -58,164 +55,39 @@
 
 ## 简介
 
-hiBench 在仿真和真机上评测一个机器人系统，给出能在不同系统、不同运行之间比较的分数。一个基准套件按它已发表的评测代码
-固定任务、试验次数、每次试验的种子，以及步数和时间预算。hiBench 交给被评测系统的是一个普通的
-[hiRobot](https://github.com/humanoidintelligence/hiRobot) `Robot`，它包着仿真场景（或系统自己的真机）。这个机器人执行
-评测协议并记分，其余一切由系统自己决定。
+hiBench 按每个基准已发表的协议，评测一个机器人系统（**VLA 模型或 LLM agent，在仿真或真机上**），给出能在不同系统、不同运行
+之间比较的分数。被评测的系统驱动一个普通的 [hiRobot](https://github.com/humanoidintelligence/hiRobot) `Robot`；这个机器人
+执行评测协议并记分。
 
-- **基准掌管协议。** `Benchmark` 列出任务，把每个任务的场景构建成一个仿真的 hiRobot 驱动，并选定每次试验的种子和预算。
-- **评测器掌管分数。** 系统驱动的机器人是一个 `Evaluator`。它强制使用协议的种子、计步、锁存成功，并在 episode 结束后拒绝
-  命令。系统对自己这个 episode 的说法记录在判定结果旁边，从不计分。
-- **系统是一个插件。** `Policy` 在交给它的机器人上跑一个 episode。它看到的是一个普通的 `hirobot.Robot`，没有任何基准 API，
-  所以为真机写的 policy 不用改就能在基准上跑。其他包里的 policy 通过 entry point 注册；hiBench 唯一的依赖是 hiRobot。
-- **结果可以合并、可以检验。** 每次运行在每个 episode 结束时写一行 JSON，所以崩溃的运行能从停下的地方续跑。拆分一个套件的
-  多个 worker 合并成一份汇总，来自不同运行的部分会被拒绝。每个成功率都附带 95% 置信区间。
-- **仿真和真机，同一种结果格式。** 真机套件使用系统自己的机器人，用墙钟时间限制 episode，并由基准的 `judge`（例如一名
-  操作员）给出判定，所以两者产出同样的汇总文件。
-
-hiBench 为 agent 和人形机器人而建。被评测的系统可以是每步发一个动作的 VLA 模型，也可以是观察、规划、调用技能和工具、一个
-决策要花很多个控制周期的 LLM agent；两者按同样的方式计分。套件以人形任务为主（全身控制、移动操作、灵巧手），也覆盖标准的
-机械臂基准。
-
-> [!NOTE]
-> **配套项目。** [hiRobot](https://github.com/humanoidintelligence/hiRobot)（机器人接口）、
-> [hiWBC](https://github.com/humanoidintelligence/hiWBC)（全身控制）、[hiVLA](https://github.com/humanoidintelligence/hiVLA)
-> （VLA 模型服务）和 [hiAgent](https://github.com/humanoidintelligence/hiAgent)（把各种 agent 放在同一个接口后面，工具走
-> MCP）共同组成机器人系统。hiBench 是这个系统的考场和裁判。它只建立在 hiRobot 的 `Robot` 接口约定之上，其他项目都不依赖它。
+- **一个评测层，多种基准**：单臂、双臂、灵巧手、人形、移动操作和导航套件，以人形任务为主，每个都按它已发表的评测代码的
+  协议运行。
+- **判定归基准**：系统驱动的机器人是一个 `Evaluator`，它强制使用种子、计步、锁存成功，并在 episode 结束后拒绝命令。系统
+  对自己的说法只记录，从不计分。
+- **原生 Agent 友好**：一个 `Policy` 跑完整个 episode，所以观察、规划、调用技能的 LLM agent，和每步发一个动作的 VLA 按
+  同样的方式计分。
+- **与被评测系统解耦**：policy 看到的是没有任何基准 API 的普通 `hirobot.Robot`，所以为真机写的代码不用改就能在基准上跑。
+  hiBench 只依赖 hiRobot；hiWBC、hiVLA、hiAgent 都不依赖它。
+- **结果可以合并、可以检验**：每个 episode 一行 JSON，崩溃后能续跑；拆分一个套件的多个 worker 合并成一份汇总，来自不同
+  运行的部分会被拒绝。每个成功率都附带 95% 置信区间。
+- **仿真和真机，同一种结果格式**：真机套件使用系统自己的机器人，用墙钟时间限制 episode，并由基准的 `judge`（例如一名
+  操作员）给出判定。
 
 > [!WARNING]
-> **状态：早期开发阶段。** API 不稳定，可能会变。内置的 `reach` 套件和 `idle` policy 用来检验各项接口约定。仿真器套件能在
-> 仿真中运行，但还没有模型基线；面向 hiVLA 和 hiAgent 的 policy 正在添加。
+> **状态：早期开发阶段。** API 不稳定，可能会变。仿真器套件能在仿真中运行，但还没有模型基线；面向 hiVLA 和 hiAgent 的
+> policy 计划中。
 >
 > **真机安全。** 软件控制的机器人可能伤人，也可能损坏自己。在硬件上运行前，请仔细阅读本仓库，以及 hiRobot 中你的机器人的
 > [设置指南](https://github.com/humanoidintelligence/hiRobot/tree/main/docs/setup)。
 > 先在仿真中调试到能用，再一步步转到真机：先只读，再把机器人吊在龙门架上用低增益运行，急停开关放在手边，机器人够得着的
 > 范围内不要有人。
 
-## 支持的基准
-
-| 名称 | 类型 | 套件 | 指南 |
-| --- | --- | --- | --- |
-| `reach` | 玩具 | 无依赖的测试用玩具套件 | [reach.zh-CN.md](docs/benchmarks/reach.zh-CN.md) |
-| `metaworld` | 单臂 | Meta-World MT50（Sawyer，50 个任务） | [metaworld.zh-CN.md](docs/benchmarks/metaworld.zh-CN.md) |
-| `libero` | 单臂 | LIBERO spatial / object / goal / 10 / 90（Franka） | [libero.zh-CN.md](docs/benchmarks/libero.zh-CN.md) |
-| `libero_plus` | 单臂 | LIBERO-Plus，4 个套件约 1 万个扰动变体（经 `vla_eval`） | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
-| `libero_pro` | 单臂 | LIBERO-PRO，物体替换 / OOD 套件，10 个任务 x 50（经 `vla_eval`） | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
-| `libero_mem` | 单臂 | LIBERO-Mem，10 个依赖记忆的任务 x 50（经 `vla_eval`） | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
-| `vla_arena` | 单臂 | VLA-Arena，170 个 Franka 任务（11 个子套件 x 3 个难度） | [vla_arena.zh-CN.md](docs/benchmarks/vla_arena.zh-CN.md) |
-| `robotwin` | 双臂 | RoboTwin 2.0，50 个双臂任务，Easy / Hard | [robotwin.zh-CN.md](docs/benchmarks/robotwin.zh-CN.md) |
-| `domino` | 双臂 | DOMINO，基于 RoboTwin 2.0 的 35 个动态物体任务 | [robotwin.zh-CN.md#domino](docs/benchmarks/robotwin.zh-CN.md#domino) |
-| `robodojo` | 双臂 | RoboDojo，5 个能力维度的 54 个双臂任务（2 x ARX X5） | [robodojo.zh-CN.md](docs/benchmarks/robodojo.zh-CN.md) |
-| `adroit` | 灵巧手 | Adroit 灵巧手：pen、door、hammer | [adroit.zh-CN.md](docs/benchmarks/adroit.zh-CN.md) |
-| `handson` | 双臂灵巧手 | HandsOn，66 个双臂灵巧操作任务，Core-50 + Transfer-16（ROKAE AR5 + Wuji 灵巧手） | [handson.zh-CN.md](docs/benchmarks/handson.zh-CN.md) |
-| `robocasa` | 人形 | RoboCasa GR-1 桌面任务，24 个（Fourier GR-1） | [robocasa.zh-CN.md](docs/benchmarks/robocasa.zh-CN.md) |
-| `simple` | 人形 | SIMPLE G1 全身 Teleop，12 个任务 | [simple.zh-CN.md](docs/benchmarks/simple.zh-CN.md) |
-| `egobench` | 人形 | EgoBench，12 个任务（Unitree H1 + Inspire 手） | [egobench.zh-CN.md](docs/benchmarks/egobench.zh-CN.md) |
-| `bigym` | 人形 | BiGym 2.0，20 个移动操作任务（Unitree G1 + GR00T-WBC 下半身） | [bigym.zh-CN.md](docs/benchmarks/bigym.zh-CN.md) |
-| `locomanilab` | 人形 | LocoManiLab，234 个移动操作任务（Unitree G1 + SONIC / HEFT / AMO 全身控制器） | [locomanilab.zh-CN.md](docs/benchmarks/locomanilab.zh-CN.md) |
-| `robocasa365` | 移动操作臂 | RoboCasa365 target50，50 个移动操作厨房任务（PandaOmron） | [robocasa365.zh-CN.md](docs/benchmarks/robocasa365.zh-CN.md) |
-| `vln_ce` | 导航 | VLN-CE R2R / RxR 导航 | [vln_ce.zh-CN.md](docs/benchmarks/vln_ce.zh-CN.md) |
-| `vla_eval` | 单臂、移动操作臂 | vla-evaluation-harness 的仿真器：SimplerEnv、LIBERO 系列、RoboCasa v0.2（PandaOmron）、CALVIN | [vla_eval.zh-CN.md](docs/benchmarks/vla_eval.zh-CN.md) |
-
-每个套件都有针对假仿真器的测试，还没有任何套件有模型基线。
-BiGym 2.0 的页面列出了论文在 9 个任务上发表的成功率（[Table II](docs/benchmarks/bigym.zh-CN.md#已发表的数字)），可以拿来对照。
-[docs/benchmarks/](docs/benchmarks/README.zh-CN.md) 中有每个套件的状态、它们共用的安装步骤，以及所有套件通用的选项。
-
-## 快速开始
-
-hiBench 需要 Python 3.9 或更高版本。核心依赖 numpy 和 hiRobot 0.0.9 或更高版本（`Evaluator.idle_step()` 需要）。
-hiRobot 不在 PyPI 上，先从它的仓库安装。
-
-```bash
-pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
-git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
-pip install -e .                 # 核心：接口约定、runner、CLI、reach 套件
-# extras：每个仿真器套件一个（见 docs/benchmarks/）· dev（pytest、ruff）
-pip install -e '.[dev]' && python -m pytest   # 不需要仿真器、GPU 或网络
-```
-
-### 不用仿真器
-
-内置的 `reach` 套件除核心外什么都不需要。列出基准、policy，以及一个基准的任务：
-
-```bash
-hibench list                       # reach
-hibench policies                   # idle
-hibench tasks reach -o trials=2
-```
-
-在一个基准上运行一个 policy。`-o` 设置基准选项，`-p` 设置 policy 选项。`idle` policy 保持初始姿态，所以每个 episode 都会
-用完步数预算；不用模型就能用它检查一个套件的接线。
-
-```bash
-hibench run reach --policy idle -o max_steps=10 --out run.json
-```
-
-它为每个 episode 打印一行（`task 0 trial 0 seed=0 success=False ended=max_steps steps=10 ...`），然后打印每个任务的成功率
-及其 95% 区间，以及套件的微平均和宏平均。
-
-### 在 Python 中使用
-
-```python
-from hibench import Policy, make_benchmark, run_benchmark
-from hirobot import Action, ControlMode
-
-def act(obs, episode):
-    return Action(mode=ControlMode.POSITION, joint_target=obs.extra["goal"])
-
-result = run_benchmark(make_benchmark("reach", trials=3), Policy(act=act))
-print(f"{result.success_rate:.0%} over {result.num_episodes} episodes")   # 100% over 9 episodes
-```
-
-### 在仿真器套件上运行
-
-各仿真器的 SDK 互相冲突（robosuite 版本、固定的 Python 版本），所以每个仿真器套件是一个以套件命名的 extra，和 hiRobot、
-hiBench 一起装进它自己的环境。导入 hiBench 或列出基准都不需要仿真器：套件只在构建场景时才导入 SDK。套件页面列出了它的环境，
-之后同样的 `idle` 检查就能在它上面跑：
-
-```bash
-pip install -e '.[metaworld]'      # 在该套件自己的环境中
-MUJOCO_GL=egl hibench run metaworld --policy idle --trials 1 --tasks 0 -o max_steps=20
-```
-
-### 长时间运行：续跑和拆分
-
-每次运行在每个 episode 结束时追加一行 JSON，写到 `--out run.json` 旁边的 `run.episodes.jsonl`（或 `--episodes PATH`）。
-崩溃后，用 `--resume` 重新运行同一条命令：它检查日志是否来自同一次运行，并跳过已经记录的 episode。不加 `--resume` 重跑时会
-停下来，不会覆盖日志。
-
-`--tasks` 接受 id 和范围（`0,3,5-9`），所以多个 worker 可以各跑套件的一部分。`hibench merge` 合并它们的汇总，并拒绝选项、
-policy 或协议版本不同的部分：
-
-```bash
-hibench run reach --policy idle -o max_steps=10 --tasks 0-1 --out w0.json
-hibench run reach --policy idle -o max_steps=10 --tasks 2 --out w1.json
-hibench merge w0.json w1.json --wall-s 60 --out summary.json
-```
-
-单独一部分报告 `partial (2/3 tasks complete)` 而不是平均值；合并后的汇总才有套件的平均值。episode 日志的格式和合并规则见
-[docs/api.zh-CN.md](docs/api.zh-CN.md#episode-日志与续跑)。
-
 ## 架构
 
 ![hiBench architecture. Inside hiBench: a Benchmark (tasks, trials, seeds, step and time budgets, make_robot, judge, version) builds an env driver per task, one hiRobot Robot per suite, listed by embodiment: the toy reach, single arm (metaworld, libero, vla_arena), dual arm (robotwin, domino, robodojo), hand (adroit), humanoid (robocasa, simple, egobench), navigation (vln_ce) and the bridge vla_eval for SimplerEnv and the LIBERO family, over their simulators. run_benchmark wraps the driver in an Evaluator, a hiRobot Layer that forces the seed, counts steps, times the episode, latches success and ends the episode. The Evaluator and judge give the verdict, which goes into a SuiteResult, the episode log and the JSON summary that hibench merge combines. On the other side, the system under evaluation: a Policy that drives the Evaluator as a plain Robot, for example a VLA policy talking to hiVLA over the network, or a planned agent policy on hiAgent; for real-robot suites the policy supplies its own robot. The policy's SelfReport is recorded, never scored.](assets/architecture.png)
 
-hiBench 位于它所评测的机器人系统之外。`Benchmark` 为每个任务构建一个仿真的 hiRobot 驱动。`run_benchmark` 把它包进一个
-`Evaluator`，交给 `Policy`，后者把它当作普通的 `Robot` 来驱动。判定结果来自评测器和基准的 `judge`，写进 `SuiteResult`、
-episode 日志和 JSON 汇总。hiBench 从不导入 hiWBC、hiVLA 或 hiAgent，有一个测试检查 `import hibench` 不加载任何模型客户端。
-包装其中某个项目的 policy 放在它自己的模块里，只在运行时才导入它。
-
-| 概念 | 职责 |
-| --- | --- |
-| `Task` | 套件中的一个任务：id、名称、指令、步数和时间预算、试验次数、汇总标签。 |
-| `Benchmark` | 评测协议：`tasks()`、`make_robot(task)`、`episode_seed`、`max_steps`、`max_wall_s`、`judge`、它声明和测量的指标（`metrics()`、`episode_metrics`），以及它的 `version`。真机套件设 `provides_robot = False`。[详情](docs/api.zh-CN.md#benchmark)。 |
-| `Evaluator` | 交给 policy 的机器人，是环境驱动之上的一个 `hirobot.Layer`。强制使用种子，episode 中途拒绝第二次 reset，计算动作和 idle 步数，锁存成功，报告 `done`，并在 episode 结束后用 `EpisodeOver` 拒绝命令。[详情](docs/api.zh-CN.md#evaluator)。 |
-| `Policy` | 被评测的系统：`rollout(robot, episode)` 运行一个 episode，可以返回一个 `SelfReport`，它只被记录、从不计分。真机套件中由 `robot()` 提供它自己的机器人。[详情](docs/api.zh-CN.md#policy)。 |
-| `run_benchmark` | 运行选定的任务和试验，返回 `SuiteResult`：每个任务一个评测器，每次试验依次 `begin`、`rollout`、`finish`、`judge`。可以从 episode 日志续跑；设了 `continue_on_error` 时，把抛出异常的 policy 记为 `ended = "error"`。[详情](docs/api.zh-CN.md#run_benchmark)。 |
-| `SuiteResult` | 每个任务和每个 episode 的结果；套件和每个标签分组的微平均、宏平均及其 95% 区间，有部分没跑完时为 `None`；以及标识这次运行的 `meta`。`merge` 合并拆分同一次运行的多个 worker。[详情](docs/api.zh-CN.md#结果)。 |
-
-policy 在它自己的线程上驱动评测器。robosuite 等仿真器把 GL 上下文绑定到创建场景的线程，所以评测器把 connect、reset、step 和
-disconnect 留给 policy，自己只做检查。
+`Benchmark` 为每个任务构建一个仿真的 hiRobot 驱动；`run_benchmark` 把它包进一个 `Evaluator`，交给 `Policy`，后者把它当作
+普通的 `Robot` 来驱动。判定结果来自评测器和基准的 `judge`，写进 `SuiteResult`、episode 日志和 JSON 汇总。核心概念和仓库
+目录树见[架构](docs/architecture.zh-CN.md)。
 
 ## 仓库结构
 
@@ -252,39 +124,82 @@ hiBench/
 │       ├── robocasa365/ # RoboCasa365 target50（50 个 PandaOmron 厨房任务）
 │       ├── vln_ce/     # VLN-CE（R2R-CE、RxR-CE），habitat-sim 0.1.7
 │       └── vla_eval/   # 接到 vla-evaluation-harness 仿真器的桥
-├── docs/               # API 参考，每个基准套件一篇页面
+├── docs/
+│   ├── getting_started.md  # README 之后：长时间运行、编写 policy
+│   ├── architecture.md     # 分层、核心概念和这棵目录树
+│   ├── api.md              # 公开 API 参考
+│   └── benchmarks/         # 套件表、共用的安装步骤、每个套件一篇页面
 └── tests/              # pytest 测试集；不需要仿真器、GPU 或网络
 ```
 
 </details>
 
-## 编写 policy
+## 支持的基准
 
-1. **继承 `Policy`**，实现 `act(observation, episode) -> Action`，或者把 `act=` 传给 `Policy`。默认的
-   `rollout(robot, episode)` 先 connect、reset，然后每个观测发一个动作，直到 `robot.done`（或某条命令抛出 `EpisodeOver`），
-   最后 disconnect；它不控制节奏，所以面向真机的 policy 要自己控制节奏。不是逐步出动作的系统（agent、真机栈）改为覆盖
-   `rollout`。把 `robot` 当作任意一个 hiRobot 机器人；`episode` 带有指令、种子和预算。
-2. **每个任务的驱动调用都在同一个线程上**：调用 `rollout` 的线程，或 policy 自己持有的一个线程。
-3. **在你的包中注册它**：
-   ```toml
-   [project.entry-points."hibench.policies"]
-   mypolicy = "mypkg.bench:MyPolicy"
-   ```
-   `hibench run -p key=value` 给的选项作为关键字参数传入。它们被记为这次运行的身份，所以把标识模型的东西（checkpoint
-   路径或哈希）作为一个选项。
+各个套件、它们遵循的协议、extra、状态以及每个套件的页面，列在[基准](docs/benchmarks/README.zh-CN.md)中。
 
-episode 期间机器人允许和拒绝什么，见 API 参考中的 [Policy](docs/api.zh-CN.md#policy) 和
-[Evaluator](docs/api.zh-CN.md#evaluator)。
+## 快速开始
 
-## 添加新基准
+hiBench 需要 Python 3.9 或更高版本。核心依赖 numpy 和 hiRobot 0.0.9 或更高版本（`Evaluator.idle_step()` 需要）。
+hiRobot 不在 PyPI 上，先从它的仓库安装。
 
-> [!TIP]
-> **欢迎提交 pull request。** 一个新套件、一个对照已发表数值检查过的移植，或对某个协议的修正，都让机器人评测离"分数能在
-> 论文之间比较"更近一步。提交 pull request 前，请阅读 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)：每类改动需要什么。
+```bash
+pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
+git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
+pip install -e .                 # 核心：接口约定、runner、CLI、reach 套件
+# extras：每个仿真器套件一个（见 docs/benchmarks/）· dev（pytest、ruff）
+pip install -e '.[dev]' && python -m pytest   # 不需要仿真器、GPU 或网络
+```
 
-一个套件就是一个描述场景的 hiRobot 驱动，加一个描述协议的 `Benchmark` 子类，按名称注册，仿真器 SDK 作为 extra，并有一个
-不需要它也能跑的测试。[docs/benchmarks/](docs/benchmarks/README.zh-CN.md#添加基准) 中有具体步骤、各套件共用的选项名，以及
-怎样对照已发表的数值检查一个套件；API 参考中的 [Benchmark](docs/api.zh-CN.md#benchmark) 列出了所有钩子。
+**不用仿真器。** 内置的 `reach` 套件除核心外什么都不需要。列出基准、policy，以及一个基准的任务：
+
+```bash
+hibench list                       # reach
+hibench policies                   # idle
+hibench tasks reach -o trials=2
+```
+
+在一个基准上运行一个 policy。`-o` 设置基准选项，`-p` 设置 policy 选项。`idle` policy 保持初始姿态，所以每个 episode 都会
+用完步数预算；不用模型就能用它检查一个套件的接线。
+
+```bash
+hibench run reach --policy idle -o max_steps=10 --out run.json
+```
+
+它为每个 episode 打印一行（`task 0 trial 0 seed=0 success=False ended=max_steps steps=10 ...`），然后打印每个任务的成功率
+及其 95% 区间，以及套件的微平均和宏平均。
+
+**在 Python 中使用。**
+
+```python
+from hibench import Policy, make_benchmark, run_benchmark
+from hirobot import Action, ControlMode
+
+def act(obs, episode):
+    return Action(mode=ControlMode.POSITION, joint_target=obs.extra["goal"])
+
+result = run_benchmark(make_benchmark("reach", trials=3), Policy(act=act))
+print(f"{result.success_rate:.0%} over {result.num_episodes} episodes")   # 100% over 9 episodes
+```
+
+**在仿真器套件上运行。** 各仿真器的 SDK 互相冲突（robosuite 版本、固定的 Python 版本），所以每个仿真器套件是一个以套件命名的 extra，和 hiRobot、
+hiBench 一起装进它自己的环境。导入 hiBench 或列出基准都不需要仿真器：套件只在构建场景时才导入 SDK。套件页面列出了它的环境，
+之后同样的 `idle` 检查就能在它上面跑：
+
+```bash
+pip install -e '.[metaworld]'      # 在该套件自己的环境中
+MUJOCO_GL=egl hibench run metaworld --policy idle --trials 1 --tasks 0 -o max_steps=20
+```
+
+## 下一步
+
+| 想做什么 | 看哪篇 |
+|---|---|
+| 看接口：`Benchmark`、`Evaluator`、`Policy` 和每个调用 | [API 参考](docs/api.zh-CN.md) |
+| 选一个套件，装好它的仿真器 | [基准](docs/benchmarks/README.zh-CN.md) |
+| 评测你自己的系统 | [入门](docs/getting_started.zh-CN.md#编写-policy) |
+| 续跑长时间运行、拆给多个 worker | [入门](docs/getting_started.zh-CN.md#长时间运行续跑和拆分) |
+| 添加一个基准套件 | [基准](docs/benchmarks/README.zh-CN.md#添加基准)、[贡献指南](CONTRIBUTING.zh-CN.md) |
 
 ## 联系方式
 

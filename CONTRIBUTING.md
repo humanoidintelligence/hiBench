@@ -29,15 +29,14 @@ needs a simulator skips without it (`pytest.mark.skipif`).
 
 | Change | Add | Don't touch |
 |---|---|---|
-| New benchmark suite | A package `src/hibench/benchmarks/<name>/` with the driver and the `Benchmark`, registered through the `hibench.benchmarks` entry point; an extra with pinned versions; tests against a fake environment; a page `docs/benchmarks/<name>.md` and its `<name>.zh-CN.md`; a row in the suite tables of `docs/benchmarks/README.md` and the README | `Evaluator`, `runner.py`, other suites |
+| New benchmark suite | A package `src/hibench/benchmarks/<name>/` with the driver and the `Benchmark`, registered through the `hibench.benchmarks` entry point; an extra with pinned versions; tests against a fake environment; a page `docs/benchmarks/<name>.md` and its `<name>.zh-CN.md`; a row in the suite table of `docs/benchmarks/README.md` | `Evaluator`, `runner.py`, other suites |
 | Protocol change to a suite | The change, a bump of the benchmark's `version`, and the new source named in its docstring and page | Other suites |
 | Port checked against a published number | The run (checkpoint, task set, trials, result with its interval) in the suite page's "Status" | Code, unless the check found a protocol difference |
 | New policy | Its own package, registered through the `hibench.policies` entry point | hiBench core: it never imports a model client |
 | Core (`types.py`, `benchmark.py`, `evaluator.py`, `policy.py`, `runner.py`, result and log formats) | Open an issue first. Every suite and every saved result depends on these | |
 
-The README's [Add a new benchmark](README.md#add-a-new-benchmark) and
-[docs/benchmarks/](docs/benchmarks/README.md#add-a-benchmark) have the steps. In
-short:
+[Add a benchmark](docs/benchmarks/README.md#add-a-benchmark) in the Benchmarks
+page has the steps. In short:
 
 - Follow the evaluation code the suite's published numbers come from (seeds,
   trials, budgets, control rate), and name it in the benchmark's docstring.
@@ -65,7 +64,7 @@ short:
 - One topic per pull request. Keep refactors separate from behavior changes.
 - The tests pass and `ruff check src tests` is clean.
 - Update the docs your change makes wrong, in English and in the `.zh-CN.md`
-  twin of each page: the README tables, `docs/api.md`,
+  twin of each page: the suite table, `docs/api.md`,
   and the suite pages.
 - Commit messages: a short summary line, then what changed and why.
 
