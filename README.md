@@ -228,6 +228,7 @@ MUJOCO_GL=egl hibench run metaworld --policy idle --trials 1 --tasks 0 -o max_st
 ## Contact
 
 - [Peng Li](https://artpli.github.io): pengli.ds [at] gmail.com
+- [Xipeng Qiu](https://xpqiu.github.io): xpqiu [at] fudan.edu.cn
 
 ## Citation
 
