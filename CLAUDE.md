@@ -40,8 +40,10 @@ hibench setup metaworld [--check] [--json] [-y]   # system check, env, data, idl
 hibench install libero [--dry-run] [--home H]     # build a suite's conda env (install.toml)
 hibench fetch robocasa365 | hibench status        # assets only / what is installed
 
-# docs site (Ruby 3.3); local preview: bundle exec jekyll serve --port 4004 --force_polling
-cd docs && bundle install && bundle exec jekyll build && ./_check_links.sh
+# docs site (Ruby 3.3): pages in docs/, config, plugin and Gemfile in .github/docs-site/
+(cd .github/docs-site && bundle install)
+.github/docs-site/build.sh && .github/docs-site/check_links.sh
+.github/docs-site/build.sh serve --port 4004 --force_polling   # local preview
 ```
 
 For development, install hiRobot editable from a sibling checkout first

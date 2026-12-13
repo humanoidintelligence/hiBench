@@ -9,6 +9,11 @@
 
 ## [未发布]
 
+### 变更
+
+- 文档站的配置、插件、includes、样式和 Gemfile 从 `docs/` 挪到 `.github/docs-site/`，
+  `docs/` 里只留页面。构建用 `.github/docs-site/build.sh`；线上站点不变。
+
 ## [0.0.2] - 2026-12-13
 
 ### 新增

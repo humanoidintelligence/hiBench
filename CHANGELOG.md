@@ -10,6 +10,12 @@ old scores of a suite incomparable bumps that benchmark's `version`.
 
 ## [Unreleased]
 
+### Changed
+
+- The docs site's config, plugin, includes, styles and Gemfile moved from `docs/` to
+  `.github/docs-site/`, so `docs/` holds only the pages. Build with
+  `.github/docs-site/build.sh`; the published site is unchanged.
+
 ## [0.0.2] - 2026-12-13
 
 ### Added
