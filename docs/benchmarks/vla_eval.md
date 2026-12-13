@@ -5,10 +5,11 @@ English | [简体中文](./vla_eval.zh-CN.md)
 Benchmark: `vla_eval`. A bridge that runs the simulators of
 [vla-evaluation-harness](https://github.com/allenai/vla-evaluation-harness)
 (AllenAI, Apache-2.0, pinned at `b04a26b`) as hiRobot drivers. It covers arm
-suites hiBench has no native driver for (SimplerEnv, LIBERO-plus, -Pro, -Mem,
+suites hiBench has no native driver for (SimplerEnv, LIBERO-Mem,
 the original arm RoboCasa, CALVIN),
-plus vla-eval's own LIBERO, to compare episode by episode with the native
-[`libero`](libero.md) benchmark.
+plus vla-eval's own LIBERO, LIBERO-plus and LIBERO-Pro, to compare episode by episode
+with the native [`libero`](libero.md), [`libero_plus`](libero_plus.md) and
+[`libero_pro`](libero_pro.md) benchmarks.
 
 vla-eval wraps each simulator in a `StepBenchmark` (`reset(task)`,
 `step(action)`, `make_obs`, `check_done`, `get_step_result`), and its

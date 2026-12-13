@@ -73,6 +73,10 @@ The summary groups by `domain`, `suite`, `level` (`L0`-`L2`) and `suite_level`
 
 ## Environment
 
+`hibench setup vla_arena` builds this environment, fetches its assets and runs a
+short `idle` episode; see [Install a suite](README.md#install-a-suite). The rest
+of this section is the setup by hand.
+
 Python 3.11 with mujoco 3.5.0, robosuite 1.5.1 and numpy 1.26.4 (upstream's
 `envs/base/uv.lock`), in its own environment: robosuite 1.5 conflicts with
 LIBERO's 1.4. mujoco 4 breaks robosuite 1.5.1.

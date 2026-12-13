@@ -1,0 +1,62 @@
+# Install manifest for the robocasa365 suite (`hibench install robocasa365`); see
+# docs/benchmarks/robocasa365.md#environment. robosuite (master) and robocasa (main) go in
+# editable from the pinned commits. robocasa's setup.py also pulls lerobot and tianshou
+# (dataset tooling the envs never import), so it goes in --no-deps with its runtime
+# dependencies listed here. For the same reason hiBench goes in without the extra (the
+# extra pins both from git, which would replace the editable checkouts).
+suite = "robocasa365"
+python = "3.11"
+note = "the kitchen assets are 11 GB of zips (24 GB unpacked); `hibench fetch robocasa365` alone re-runs that step"
+check = "{python} -c 'import robosuite, robocasa, gymnasium'"
+
+[[pip]]
+name = "robocasa-deps"
+args = ["numpy==2.2.5", "numba==0.61.2", "scipy==1.15.3", "mujoco==3.3.1", "Pillow",
+        "opencv-python", "pyyaml", "tqdm", "termcolor", "imageio", "h5py", "lxml",
+        "gymnasium"]
+
+[[sources]]
+name = "robosuite"
+url = "https://github.com/ARISE-Initiative/robosuite.git"
+commit = "5ce6643f3092639d08f7b0f90ed1c6a84f50552c"
+install = "editable"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+[[sources]]
+name = "robocasa"
+url = "https://github.com/robocasa/robocasa.git"
+commit = "e1e5355827e76b937255d252d053017e9a225bbd"
+install = "editable"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+# robocasa's private macros file (paths only). Its own script asks before overwriting,
+# so it only runs when the file is missing.
+[[build]]
+name = "macros"
+run = "cd {src:robocasa} && {python} robocasa/scripts/setup_macros.py"
+check = "test -f {src:robocasa}/robocasa/macros_private.py"
+
+# robocasa's own download script. Its only prompt asks whether to proceed with about
+# 10 GB; that is a size confirmation, not license terms, so it is answered here. Zip
+# sizes (2026-11-30): tex 0.54 GB, tex_generative 1.18, fixtures_lw 0.53,
+# objs_objaverse 2.16, objs_aigen 5.77, objs_lw 0.79. Some target50 tasks sample aigen
+# objects, so a full run needs all six.
+[[assets]]
+name = "kitchen"
+size = "11 GB download, 24 GB unpacked"
+run = "yes y | {python} -m robocasa.scripts.download_kitchen_assets --type all"
+check = "cd {src:robocasa}/robocasa/models/assets && test -d textures && test -d generative_textures && test -d fixtures/fixture_registry && test -d objects/objaverse && test -d objects/aigen_objs && test -d objects/lightwheel"
+
+# 11 GB of zips plus 24 GB unpacked, and the environment.
+[system]
+gl = "egl"
+disk_gb = 40
+
+[smoke]
+max_steps = 20
+timeout = 1800
+
+[env]
+MUJOCO_GL = "egl"

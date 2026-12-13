@@ -79,6 +79,10 @@ against BiGym's tool server) is not part of this suite.
 
 ## Environment
 
+`hibench setup bigym` builds this environment, fetches its assets and runs a
+short `idle` episode; see [Install a suite](README.md#install-a-suite). The rest
+of this section is the setup by hand.
+
 BiGym is not on PyPI, so it has no extra. Build its own environment with
 Python 3.12 (what official results use):
 

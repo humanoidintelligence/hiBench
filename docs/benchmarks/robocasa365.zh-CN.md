@@ -69,7 +69,15 @@ Python 3.11，独立环境。
   和 tianshou，是 env 从不 import 的数据集工具），运行期依赖在 extra 里单列；
 - numpy 2.2.5、numba 0.61.2、scipy 1.15.3、mujoco 3.3.1、gymnasium。
 
-安装 hiRobot 并 `pip install -e '.[robocasa365]'`。任务还需 robocasa 的厨房资产（约 11 GB；
+`hibench install robocasa365` 会完成这些步骤（见[安装套件](README.zh-CN.md#安装套件)）：
+
+- 把 robosuite 和 robocasa 克隆到 `$HIBENCH_HOME/src`，以 editable 方式安装；
+- 写 robocasa 的私有 macros 文件；
+- 下载厨房资产：压缩包 11 GB，解压后 24 GB，放在 robocasa 的检出里。
+
+可以先用 `hibench install robocasa365 --dry-run` 看要执行哪些步骤。`hibench fetch robocasa365` 只重跑下载。
+
+手动安装：安装 hiRobot 并 `pip install -e '.[robocasa365]'`。任务还需 robocasa 的厨房资产（约 11 GB；
 `python -m robocasa.scripts.download_kitchen_assets --type all`）。
 
 ## 冒烟运行

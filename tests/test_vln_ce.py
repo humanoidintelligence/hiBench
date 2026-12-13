@@ -22,8 +22,7 @@ from hibench.benchmarks.vln_ce import (
 )
 from hibench.benchmarks.vln_ce.measures import dtw_distance, exact_dtw
 from hibench.evaluator import EpisodeOver, Evaluator
-from hibench.policies import IdlePolicy
-from hibench.policy import Policy
+from hibench.policy import IdlePolicy, Policy
 from hibench.runner import run_benchmark
 from hibench.types import Episode
 

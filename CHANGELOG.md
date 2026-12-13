@@ -8,6 +8,164 @@ release may change the API or the result format incompatibly; such changes are
 listed under "Removed" or "Changed" and marked **breaking**. A change that makes
 old scores of a suite incomparable bumps that benchmark's `version`.
 
+## [Unreleased]
+
+## [0.0.2] - 2026-12-13
+
+### Added
+
+- `examples/`: `my_policy.py` (the smallest policy), `hibench_policy.py` (a
+  template for a method repo's `examples/benchmark/hibench_policy.py` that asks a model
+  server at `-p endpoint=`) and `split_and_merge.sh` (`--tasks` workers, then
+  `hibench merge`). The getting started guide links them; the tests run each.
+  The sdist includes `examples/`; the wheel does not.
+- A documentation site built from `docs/` (Just the Docs), published to
+  https://humanoidintelligence.github.io/hiBench/ by `.github/workflows/docs.yml`.
+- CI (`.github/workflows/ci.yml`): ruff, and pytest on Python 3.9 to 3.12 against
+  hiRobot v0.0.16 from its public repository.
+- `behavior` benchmark: the BEHAVIOR Challenge 2026's 100 household activities
+  (B100) on Galaxea R1Pro in OmniGibson (Isaac Sim 5.1), at BEHAVIOR-1K
+  `fe66cc745` (v3.9.4). The driver steps the challenge's own `BatchedEvaluator`
+  in-process: public-test instances 0-9 by default, one rollout each, upstream's
+  1.5x human-demo step budget, RGB-D track observations, and upstream's
+  `q_score`, `normalized_time` and `normalized_distance` beside success. The
+  challenge's wall-clock budget is not reproduced. No pip extra (Isaac Sim); see
+  `docs/benchmarks/behavior.md`.
+- `locoman` benchmark: LocoMan's 36 released G1 loco-manipulation tasks in
+  MuJoCo 3.2 under SONIC v1.1, following its synchronous evaluator at
+  `1ccfdde` (20 fixed scenes per task, per-task deadline, ordered-subtask
+  `progress` metric, results grouped by category). The driver imports the
+  evaluator's physics, controller and checkers from a LocoMan checkout. New
+  `locoman` extra; see `docs/benchmarks/locoman.md`.
+- `humanoiddojo` benchmark: HumanoidDojo's 40 Main G1 loco-manipulation tasks
+  (Apartment, Office, Retail, Industry), MuJoCo 3.3 physics under GEAR-SONIC
+  and Isaac Sim 5.1 rendering, following its Main evaluator at `93aa863` (20
+  fixed initial states per task, 9000 steps at 50 Hz, upstream's terminal
+  outcome rules, phase score `ps` beside success). The driver imports the
+  XR1-741 runtime's physics, controller, outcome monitor and phase scorer and
+  runs upstream's Isaac render server as a subprocess; `-o init=fresh` and
+  `-o renderer=none` are available. No pip extra (upstream's own environment);
+  see `docs/benchmarks/humanoiddojo.md`.
+- `hibench setup <suite>`: one command that checks the machine (GPU and driver,
+  EGL / OSMesa / Vulkan, free disk; read only, never sudo, prints the fix),
+  builds the suite's environment with hiRobot and hiBench in it, fetches its
+  data and ends with a short `idle` run. It lists the commands and asks before
+  installing (`--yes` / `-y` does not ask; with stdin not a terminal it only
+  checks). `--check` only reports what is missing. Exit 0 ready, 1 something
+  required missing or failed, 2 bad arguments. `--json` gives the report in the
+  format `hirobot setup` and `hiwbc.setup` share (`"schema": 1`: `tool`, `mode`,
+  `ready`, `targets`, items with `kind`, `name`, `required`, `status`). Pointed
+  at an environment built by hand (`--name`, `--prefix`), it only checks. New manifests:
+  `adroit`, `vla_arena`, `libero_pro`, `libero_plus`, `libero_mem`, `robocasa`
+  and `bigym` build end to end; `handson`, `robodojo`, `behavior`, `robotwin` and
+  `vln_ce` are check-only. Datasets with terms to accept (BEHAVIOR-1K,
+  Matterport3D) stay manual steps. See `docs/benchmarks/README.md#install-a-suite`.
+- `hibench install <suite>`, `hibench fetch <suite>` and `hibench status` build a
+  suite's conda environment from a manifest
+  (`src/hibench/benchmarks/<suite>/install.toml`). The manifest pins the
+  upstream sources to a commit and lists the pip steps, config files, asset
+  downloads and environment variables. Every step is skipped when already done.
+  Everything goes under `$HIBENCH_HOME` (default `~/.cache/hibench`). Manifests
+  so far: `metaworld`, `libero`, `robocasa365`. The `libero` driver uses the
+  config written by `hibench install` when `LIBERO_CONFIG_PATH` is unset. See
+  `docs/benchmarks/README.md#install-a-suite`.
+
+- `libero_mem` benchmark: LIBERO-Mem's 10 memory-dependent tasks run natively,
+  under LIBERO-Mem's own eval protocol (20 trials on seen or unseen init states,
+  per-task step budget, success judged at the end, `tiered_success` metric,
+  results grouped by memory dimension). New `libero_mem` extra; see
+  `docs/benchmarks/libero_mem.md`. `vla_eval -o suite=libero_mem` is unchanged.
+- `libero_plus`: a native LIBERO-Plus benchmark (fork pinned at `4976dc3`), with
+  10,030 perturbed variants of the four LIBERO suites along seven axes. It reuses
+  the `libero` driver, runs 1 trial per variant, and reports by `category`,
+  `suite` and `level`. Options are `suite`, `category`, `level`, `trials`,
+  `max_steps` and `gripper`, and the `libero_plus` extra installs its dependencies
+  (see `docs/benchmarks/libero_plus.md`). The bridge still works through
+  `vla_eval -o suite=libero_plus`.
+- `libero_pro`: a native LIBERO-PRO benchmark on LIBERO's driver (new extra
+  `libero_pro`, hiRobot body `libero_pro`). It covers 25 suites of 10 tasks: the
+  `object`, `swap`, `lan` and `task` perturbations of the four LIBERO suites, and the
+  `with_mug`, `with_yellow_book` and `with_milk` scenes. The protocol is LIBERO-PRO's
+  own evaluation: one trial per init state, env seed 7, the base suite's step budget.
+  The new option `instruction=filename|bddl` picks the instruction sent to the policy.
+  `filename` (default) is the one LIBERO-PRO's evaluation sends, which for `_lan` and
+  `_task` is still the original instruction. `bddl` sends the paraphrase or new task
+  from the BDDL file. The bridge `vla_eval -o suite=libero_pro` still works.
+- `Policy.location_options` (default `("endpoint",)`): options that say where a
+  policy's system runs. They are recorded in `meta["policy_location"]`
+  (`policy_locations` after a merge) and left out of `meta["spec"]`, so workers
+  that reach one model through different servers merge, and a run resumes
+  against a server on a new port. Before, `-p endpoint=` was part of the spec.
+- `SelfReport.metrics`, recorded as each episode's `self_metrics`: what a policy
+  measured about itself (for example an agent's LLM calls, tokens, latency or
+  cost), as JSON. Like `self_success` and `self_summary` it is never scored.
+  Results written before it load with `self_metrics = {}`.
+- Documentation: "Run a method in its own environment" in Getting started.
+- `--policy` (and `get_policy` / `make_policy`) also takes `path/to/file.py:ClassName`
+  and `pkg.module:ClassName`, so a policy needs no registration. The run's identity
+  uses the class's `name` (or the class name), never the path; the path is recorded
+  in `meta["policy_source"]`, so the same file in two checkouts resumes and merges.
+  An unknown policy name's error suggests the path form, and a policy file that
+  imports a missing `hivla` / `hiagent` names the client to install. hiVLA's and
+  hiAgent's policies move to `examples/benchmark/hibench_policy.py` in each repo.
+
+### Changed
+
+- Needs hiRobot 0.0.16 or later (was 0.0.9). This release ships with hiRobot
+  0.0.16 and is tested on it. The `libero` driver imports
+  `hirobot.ActionModeInfo`, which hiRobot added in 0.0.15, so on 0.0.9 to 0.0.14
+  `import hibench.benchmarks.libero` fails.
+- **Breaking** (module paths only): `IdlePolicy` moves into `hibench.policy`
+  and the `hibench.policies` package is gone, so `--policy
+  hibench.policies.idle:IdlePolicy` becomes `--policy hibench.policy:IdlePolicy`.
+  `hibench.install` and `hibench.setup` merge into the package `hibench.setup`
+  (`manifest`, `shell`, `steps`, `install`, `report`, `system`, `suite`).
+  `hibench.IdlePolicy`, `--policy idle`, the `hibench.policies` entry-point
+  group and every CLI command, output and exit code are unchanged.
+- **Breaking** (for scripts written against main since the setup work):
+  `hibench install` exits 1, not 3, when only a manual step is left, and
+  `install`, `fetch` and `setup` exit 2 for bad arguments (an unknown suite,
+  `--prefix` with `--name`). The codes match `hirobot setup`: 0 ready, 1
+  missing, 2 bad arguments. `hibench setup --json` no longer has `exit_code`,
+  `suites` and `steps`; read `ready` and `targets[].items`.
+- **Breaking:** once hiVLA and hiAgent drop their `hibench.policies` entry points,
+  `--policy hivla` / `--policy hiagent` no longer work. Use the path form:
+  `--policy <hiVLA checkout>/examples/benchmark/hibench_policy.py:HiVlaPolicy` or
+  `--policy <hiAgent checkout>/examples/benchmark/hibench_policy.py:HiAgentPolicy`. The
+  run identity is unchanged (`hivla` / `hiagent`), so old results still resume
+  and merge.
+- A policy class with an empty `name` (e.g. `Policy(act=fn)`) now appears in
+  `meta["spec"]["policy"]` as its class name instead of `""`.
+
+- `libero` and `libero_mem`: the robot's embodiment now carries
+  `action_mode_info["cartesian_delta"]`. It says the deltas are normalised and
+  clipped to `[-1, 1]`, gives the measured displacement per tick (about
+  0.0126 m and 0.06 rad at 1.0), the axes, the gripper convention of the
+  run's `gripper=` mode, and that every action must carry `gripper['eef']`
+  (the driver refuses one without it). hiRobot's `describe_robot` shows it, so **agent
+  policies now see more text than before**; VLA policies and the actions sent
+  are unchanged, and so is the run identity. Needs hiRobot 0.0.16 (see above).
+- Documentation: the Supported-benchmarks table now lists `libero_plus`,
+  `libero_pro` and `libero_mem` (LIBERO-Plus / -PRO / -Mem) as their own rows.
+  These have run through `vla_eval` since 0.0.1 (`vla_eval -o suite=libero_plus`
+  and so on); only the README omitted them.
+- Documentation: the README is shorter. The suite table lives only in
+  `docs/benchmarks/README.md` (now with the Type column); long runs and writing a
+  policy moved to the new `docs/getting_started.md`, the core concepts and the
+  repository tree to the new `docs/architecture.md`, and adding a suite to the
+  Benchmarks page. Nothing was removed.
+- Documentation: the README gallery ends with a "See all →" tile that links to the
+  full suite table in `docs/benchmarks/README.md`.
+- Documentation: the README gallery no longer shows VLN-CE (navigation only; the gallery
+  shows manipulation and loco-manipulation), so "See all →" ends the second row.
+- Documentation: every suite page with a manifest says whether `hibench setup`
+  builds its environment or only checks it; `libero_pro` gains its smoke run and
+  status; the architecture diagram lists all 22 suites and shows hiVLA's and
+  hiAgent's glue scripts.
+- `libero`: when a suite's init states are missing, the error names the
+  `config.yaml` the paths came from and suggests `LIBERO_CONFIG_PATH` or
+  `hibench install libero`.
+
 ## [0.0.1] - 2026-11-30
 
 First public release: an evaluation layer that runs robot benchmarks under their
@@ -30,4 +188,5 @@ Needs hiRobot 0.0.9 or later.
   with its simulator as an extra and tests against a fake simulator. None has a model baseline yet.
 - **Policies**: the built-in `idle`, for checking a suite without a model.
 
+[0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.1

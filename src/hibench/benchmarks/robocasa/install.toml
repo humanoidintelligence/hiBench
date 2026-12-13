@@ -1,0 +1,62 @@
+# Install manifest for the robocasa suite (RoboCasa GR-1 tabletop tasks); see
+# docs/benchmarks/robocasa.md#environment. robocasa-gr1-tabletop-tasks and robosuite go in
+# editable from the pinned commits, both --no-deps: robocasa's setup.py pins numba 0.61.2
+# and tianshou (dataset tooling the envs never import), while the tested environment has
+# numba 0.58.1. Their runtime dependencies are listed here at the tested versions. hiBench
+# goes in without the extra, which pins both repos from git and would replace the
+# editable checkouts.
+suite = "robocasa"
+python = "3.10"
+note = "the tabletop assets are about 5 GB to download (8.7 GB unpacked); `hibench fetch robocasa` alone re-runs that step"
+check = "{python} -c 'import robosuite, robocasa, mink, gymnasium; from robosuite.examples.third_party_controller import mink_controller'"
+
+[[pip]]
+name = "robocasa-deps"
+args = ["numpy==1.26.4", "numba==0.58.1", "scipy==1.15.3", "mujoco==3.2.6",
+        "gymnasium==1.0.0", "mink==1.1.0", "Pillow", "opencv-python", "pyyaml", "tqdm",
+        "termcolor", "imageio", "h5py", "lxml", "pynput"]
+
+[[sources]]
+name = "robosuite"
+url = "https://github.com/ARISE-Initiative/robosuite.git"
+commit = "a071383d53568ab798eb315c0e95357911be922d"
+install = "editable"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+[[sources]]
+name = "robocasa-gr1-tabletop-tasks"
+url = "https://github.com/robocasa/robocasa-gr1-tabletop-tasks.git"
+commit = "4840e671596f93ca03651524b9f72ffb1aadfeff"
+install = "editable"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+# mink 1.1 moved TargetNotSet; robosuite at a071383d still imports the old path
+# (robocasa-gr1-tabletop-tasks issue #2). One line, the same fix as the tested env.
+[[build]]
+name = "mink-import"
+run = "sed -i 's/^from mink.tasks.exceptions import TargetNotSet/from mink.exceptions import TargetNotSet/' {src:robosuite}/robosuite/examples/third_party_controller/mink_controller.py"
+check = "grep -q '^from mink.exceptions import TargetNotSet' {src:robosuite}/robosuite/examples/third_party_controller/mink_controller.py"
+
+# robocasa's own download script; -y skips its single size prompt (not license terms).
+# It fetches textures, fixtures, objaverse and generative_textures from robocasa's Box
+# links and the sketchfab / lightwheel objects from the HF dataset
+# nvidia/PhysicalAI-DigitalCousin-Assets at the revision the script pins.
+[[assets]]
+name = "tabletop"
+size = "about 5 GB download, 8.7 GB unpacked"
+run = "{python} {src:robocasa-gr1-tabletop-tasks}/robocasa/scripts/download_tabletop_assets.py -y"
+check = "cd {src:robocasa-gr1-tabletop-tasks}/robocasa/models/assets && test -d textures && test -d fixtures && test -d generative_textures && test -d objects/objaverse && test -d objects/sketchfab && test -d objects/lightwheel"
+
+[env]
+MUJOCO_GL = "egl"
+
+# 5 GB of zips plus 8.7 GB unpacked, and the environment.
+[system]
+gl = "egl"
+disk_gb = 20
+
+[smoke]
+max_steps = 20
+timeout = 900

@@ -1,4 +1,5 @@
-"""``hibench`` command line: list benchmarks and policies, show tasks, run an evaluation, merge results."""
+"""``hibench`` command line: list benchmarks and policies, show tasks, run an evaluation,
+merge results, and install a suite's environment (``install`` / ``fetch`` / ``status``)."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from hibench.episodes import EpisodeLog, check_resumable, read_episodes
 from hibench.registry import (
     available_benchmarks,
     available_policies,
+    get_policy,
     make_benchmark,
     make_policy,
 )
@@ -55,6 +57,10 @@ def _cmd_policies(args: argparse.Namespace) -> int:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     bench = make_benchmark(args.benchmark, **_parse_options(args.option))
+    try:
+        get_policy(args.policy)
+    except KeyError as e:  # unknown name: print the hint, not a traceback
+        raise SystemExit(e.args[0]) from None
     policy = make_policy(args.policy, **_parse_options(args.policy_option))
 
     def report(task, rec) -> None:
@@ -162,7 +168,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("run", help="evaluate a policy on a benchmark")
     p.add_argument("benchmark")
     p.add_argument("--policy", required=True,
-                   help="registered policy: idle (built in) or a plug-in")
+                   help="a registered name (idle, or an entry-point plug-in), "
+                        "path/to/file.py:ClassName or pkg.module:ClassName")
     p.add_argument("--option", "-o", action="append", default=[], metavar="KEY=VALUE",
                    help="benchmark option (repeatable); values are parsed as JSON when they can be")
     p.add_argument("--policy-option", "-p", action="append", default=[], metavar="KEY=VALUE",
@@ -185,7 +192,150 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--wall-s", type=float, default=None, help="wall time of the whole run")
     p.add_argument("--out", default=None)
     p.set_defaults(func=_cmd_merge)
+
+    p = sub.add_parser("setup", help="check the machine, build a suite's environment, fetch "
+                                     "its data and run a short idle episode")
+    _add_install_args(p)
+    p.add_argument("--all", action="store_true", help="every suite with a manifest")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="only look: report what is missing (exit 0 ready, 1 something "
+                           "missing or failed, 2 bad arguments)")
+    mode.add_argument("--dry-run", action="store_true", help="print what setup would do")
+    p.add_argument("--yes", "-y", action="store_true",
+                   help="install without asking (without it, setup asks first; with stdin "
+                        "not a terminal it only checks)")
+    p.add_argument("--json", action="store_true",
+                   help="print the report as JSON on stdout (logs go to stderr)")
+    smoke = p.add_mutually_exclusive_group()
+    smoke.add_argument("--smoke", dest="smoke", action="store_true", default=None,
+                       help="run the smoke episode (default for setup, not for --check)")
+    smoke.add_argument("--no-smoke", dest="smoke", action="store_false")
+    p.add_argument("--hirobot", default=None, metavar="SPEC",
+                   help="pip arguments for hiRobot (as for install)")
+    p.add_argument("--hibench", default=None, metavar="SPEC",
+                   help="pip arguments for hiBench (as for install)")
+    p.set_defaults(func=_cmd_setup)
+
+    p = sub.add_parser("install", help="build a suite's environment: upstream sources, "
+                                       "pip packages, config files, assets")
+    _add_install_args(p)
+    p.add_argument("--all", action="store_true", help="every suite with a manifest")
+    p.add_argument("--env", choices=["conda"], default="conda", help="environment kind")
+    p.add_argument("--hirobot", default=None, metavar="SPEC",
+                   help="pip arguments for hiRobot (default: the pinned public release; "
+                        "for a checkout, \"-e /path/to/hiRobot\")")
+    p.add_argument("--hibench", default=None, metavar="SPEC",
+                   help="pip arguments for hiBench (default: this checkout, editable)")
+    p.add_argument("--dry-run", action="store_true", help="print the steps, run nothing")
+    p.set_defaults(func=_cmd_install)
+
+    p = sub.add_parser("fetch", help="download a suite's assets into its installed environment")
+    _add_install_args(p)
+    p.add_argument("--dry-run", action="store_true", help="print the steps, run nothing")
+    p.set_defaults(func=_cmd_fetch)
+
+    p = sub.add_parser("status", help="show what is installed for each suite")
+    p.add_argument("suites", nargs="*", help="default: every suite with a manifest")
+    p.add_argument("--home", default=None,
+                   help="install root (default $HIBENCH_HOME or ~/.cache/hibench)")
+    p.set_defaults(func=_cmd_status)
     return parser
+
+
+def _add_install_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("suites", nargs="*")
+    p.add_argument("--home", default=None,
+                   help="install root (default $HIBENCH_HOME or ~/.cache/hibench)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--prefix", default=None, help="conda prefix (default <home>/conda/<suite>)")
+    g.add_argument("--name", default=None, help="a named conda environment instead of a prefix")
+
+
+def _ask_install(cmds: list[str]) -> bool:
+    print("hibench setup will run:", file=sys.stderr)
+    for c in cmds:
+        print("  " + c, file=sys.stderr)
+    try:
+        answer = input("Run these? [y/N] ")
+    except EOFError:
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
+def _cmd_setup(args: argparse.Namespace) -> int:
+    from hibench.setup import manifest as mf
+    from hibench.setup import report as rp
+    from hibench.setup import steps
+    from hibench.setup import suite as su
+
+    mode = "check" if args.check else "dry_run" if args.dry_run else "apply"
+    try:
+        ms = mf.resolve(args.suites, mf.all_manifests(), all_=args.all)
+        home = steps.home_dir(args.home)
+        kw = {"smoke": args.smoke, "prefix": args.prefix, "name": args.name,
+              "hirobot": args.hirobot, "hibench": args.hibench, "quiet": args.json}
+        if mode == "apply" and not args.yes:
+            if not sys.stdin.isatty():
+                print("hibench setup: stdin is not a terminal and --yes is not given: "
+                      "only checking", file=sys.stderr)
+                mode = "check"
+            else:
+                plan = su.setup(ms, home, mode="dry_run", **{**kw, "smoke": False, "quiet": True})
+                cmds = rp.commands(plan)
+                if cmds and not _ask_install(cmds):
+                    print("hibench setup: not installing; only checking", file=sys.stderr)
+                    mode = "check"
+        report = su.setup(ms, home, mode=mode, **kw)
+    except mf.InstallError as exc:
+        if args.json:
+            print(json.dumps({"tool": rp.TOOL, "schema": rp.SCHEMA, "mode": mode,
+                              "ready": False, "targets": [], "error": str(exc)}))
+        print(f"hibench setup: {exc}", file=sys.stderr)
+        return 2 if isinstance(exc, mf.UsageError) else 1
+    return rp.main_report(report, args.json)
+
+
+def _cmd_install(args: argparse.Namespace) -> int:
+    from hibench.setup import install as ins
+    from hibench.setup import manifest as mf
+    from hibench.setup import steps
+
+    try:
+        ms = mf.resolve(args.suites, mf.all_manifests(), all_=args.all)
+        return ins.install(ms, steps.home_dir(args.home), prefix=args.prefix, name=args.name,
+                           hirobot=args.hirobot, hibench=args.hibench, dry_run=args.dry_run)
+    except mf.InstallError as exc:
+        print(f"hibench install: {exc}", file=sys.stderr)
+        return 2 if isinstance(exc, mf.UsageError) else 1
+
+
+def _cmd_fetch(args: argparse.Namespace) -> int:
+    from hibench.setup import install as ins
+    from hibench.setup import manifest as mf
+    from hibench.setup import steps
+
+    try:
+        ms = mf.resolve(args.suites, mf.all_manifests())
+        return ins.fetch(ms, steps.home_dir(args.home), prefix=args.prefix, name=args.name,
+                         dry_run=args.dry_run)
+    except mf.InstallError as exc:
+        print(f"hibench fetch: {exc}", file=sys.stderr)
+        return 2 if isinstance(exc, mf.UsageError) else 1
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    from hibench.setup import install as ins
+    from hibench.setup import manifest as mf
+    from hibench.setup import steps
+
+    try:
+        manifests = mf.all_manifests()
+        ms = mf.resolve(args.suites, manifests) if args.suites else manifests
+        return ins.status(ms, steps.home_dir(args.home))
+    except mf.InstallError as exc:
+        print(f"hibench status: {exc}", file=sys.stderr)
+        return 1
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -36,6 +36,8 @@ the last gripper command. ``now()`` is simulated time since the last reset.
 LIBERO, robosuite and torch are imported in :meth:`connect`. Run it from an
 environment with the ``libero`` extra and ``MUJOCO_GL=egl`` on a headless GPU
 box; LIBERO reads ``LIBERO_CONFIG_PATH`` (default ``~/.libero``) for its paths.
+When ``LIBERO_CONFIG_PATH`` is unset and ``hibench install libero`` wrote a config
+(``$HIBENCH_HOME/config/libero/config.yaml``), :func:`libero_config_path` points it there.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from typing import Any
 import numpy as np
 from hirobot import (
     Action,
+    ActionModeInfo,
     Camera,
     ControlMode,
     Embodiment,
@@ -79,8 +82,41 @@ CONTROL_HZ = 20  # robosuite control_freq in LIBERO's OffScreenRenderEnv
 _FINGER_OPEN = 0.04
 
 
-def libero_embodiment(resolution: int = 256) -> Embodiment:
-    """The Franka Panda in LIBERO: 7 arm joints, one gripper, two cameras, 20 Hz."""
+#: What ``cartesian_delta`` values mean on LIBERO's OSC_POSE controller, for
+#: ``describe_robot``. robosuite's ``osc_pose.json`` clips each input to
+#: ``[-1, 1]`` and scales it by ``output_max`` (0.05 m, 0.5 rad); the per-tick
+#: numbers are measured on ``libero_spatial`` task 0 (10 ticks per axis from
+#: the reset pose; LIBERO-Mem's robosuite fork moves the same to 1 mm).
+CARTESIAN_DELTA_INFO = ActionModeInfo(
+    range=(-1.0, 1.0),
+    clipped=True,
+    units=("normalised controller input, not metres: 1.0 moves the gripper about 0.0126 m "
+           "per tick (20 ticks per second) once moving, a little less in the first 2-3 "
+           "ticks; 0.5 about half that. Rotation: 1.0 turns about 0.06 rad per tick"),
+    frame=("robot base: +z up. In the agentview image +x is toward the camera (down the "
+           "image) and +y is to the image's left"),
+    notes=("ee_targets['eef'] is [dx, dy, dz, dax, day, daz]. Each value is clipped to "
+           "[-1, 1], so dz=+5 moves exactly as far as dz=+1; send more ticks to go further."),
+)
+
+#: The gripper convention per ``gripper=`` mode, appended to the notes. Every
+#: action must carry it: :meth:`LiberoRobot._send_action` refuses one without.
+_GRIPPER_NOTES = {
+    "openness": ("Every action must carry gripper['eef'] (an action without it is refused): "
+                 "the opening, 0 to 1, 0 closed and 1 open."),
+    "raw": ("Every action must carry gripper['eef'] (an action without it is refused): "
+            "LIBERO's own command, -1 to 1, -1 open and +1 closed."),
+}
+
+
+def libero_embodiment(resolution: int = 256, gripper: str = "openness") -> Embodiment:
+    """The Franka Panda in LIBERO: 7 arm joints, one gripper, two cameras, 20 Hz.
+
+    ``gripper`` (``openness`` / ``raw``) only picks the gripper convention
+    that ``action_mode_info`` tells the agent.
+    """
+    info = CARTESIAN_DELTA_INFO.model_copy(
+        update={"notes": f"{CARTESIAN_DELTA_INFO.notes} {_GRIPPER_NOTES[gripper_mode(gripper)]}"})
     return Embodiment(
         name="libero-panda",
         kind=EmbodimentKind.ARM,
@@ -90,6 +126,7 @@ def libero_embodiment(resolution: int = 256) -> Embodiment:
         end_effectors=[EndEffector(name="eef", has_gripper=True)],
         cameras=[Camera(name="agentview", width=resolution, height=resolution),
                  Camera(name="wrist", width=resolution, height=resolution)],
+        action_mode_info={ControlMode.CARTESIAN_DELTA.value: info},
     )
 
 
@@ -113,6 +150,20 @@ def to_libero_gripper(value: float, mode: str) -> float:
         return 1.0 - 2.0 * float(value)
     gripper_mode(mode)  # raises on an unknown mode
     return float(value)
+
+
+def libero_config_path() -> str | None:
+    """The config directory ``hibench install libero`` wrote, if LIBERO has none set.
+
+    ``LIBERO_CONFIG_PATH`` from the user wins; then ``$HIBENCH_HOME/config/libero``
+    (default ``~/.cache/hibench``) when its ``config.yaml`` exists; otherwise None,
+    and LIBERO falls back to its own ``~/.libero``.
+    """
+    if os.environ.get("LIBERO_CONFIG_PATH"):
+        return None
+    home = os.environ.get("HIBENCH_HOME") or os.path.expanduser("~/.cache/hibench")
+    path = os.path.join(home, "config", "libero")
+    return path if os.path.isfile(os.path.join(path, "config.yaml")) else None
 
 
 @register_body("libero")
@@ -150,7 +201,7 @@ class LiberoRobot(Robot):
             raise ValueError(f"unknown LIBERO suite {suite!r}; one of {sorted(MAX_STEPS)}")
         gripper = gripper_mode(gripper)
         self.resolution = int(resolution)
-        self._embodiment = embodiment or libero_embodiment(self.resolution)
+        self._embodiment = embodiment or libero_embodiment(self.resolution, gripper)
         self.suite = suite
         self.task_id = int(task_id)
         self.gripper_mode = gripper
@@ -185,6 +236,9 @@ class LiberoRobot(Robot):
         os.environ.setdefault("MUJOCO_GL", "egl")
         if os.environ["MUJOCO_GL"] == "egl":
             os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
+        installed = libero_config_path()
+        if installed is not None:  # LIBERO reads it when libero.libero is imported
+            os.environ["LIBERO_CONFIG_PATH"] = installed
         try:
             import torch
             from libero.libero import benchmark, get_libero_path
@@ -202,6 +256,13 @@ class LiberoRobot(Robot):
         # files are pickled numpy arrays, which torch >= 2.6 refuses by default.
         path = os.path.join(get_libero_path("init_states"), task.problem_folder,
                             task.init_states_file)
+        if not os.path.isfile(path):
+            config = os.environ.get("LIBERO_CONFIG_PATH", os.path.expanduser("~/.libero"))
+            raise FileNotFoundError(
+                f"LIBERO init states not found: {path}. The paths come from "
+                f"{os.path.join(config, 'config.yaml')}; point LIBERO_CONFIG_PATH at a "
+                "config for a LIBERO checkout that has this suite, or run "
+                "`hibench install libero`.")
         self._init_states = torch.load(path, weights_only=False)
         bddl = os.path.join(get_libero_path("bddl_files"), task.problem_folder, task.bddl_file)
         return OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution,

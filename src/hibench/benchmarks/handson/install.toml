@@ -1,0 +1,22 @@
+# Check-only manifest for the handson suite: hiBench does not build this environment
+# (Isaac Sim 5.1 wheels, about 13 GB, plus Isaac Lab v2.3.2 and a 6.5 GB HandsOn
+# checkout). Build it by following docs/benchmarks/handson.md#environment, then
+# `hibench setup handson --check --name <env>` reports what is missing.
+suite = "handson"
+python = "3.11"
+auto = false
+docs = "docs/benchmarks/handson.md#environment"
+check = "{python} -c 'import isaacsim, isaaclab, handson.tasks'"
+
+[system]
+gpu = true
+vulkan = true
+disk_gb = 30
+
+# Isaac Sim takes minutes to start the first time (shader cache).
+[smoke]
+max_steps = 20
+timeout = 1800
+
+[env]
+OMNI_KIT_ACCEPT_EULA = "YES"

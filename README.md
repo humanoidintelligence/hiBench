@@ -15,16 +15,16 @@
   <tr>
     <td align="center"><a href="docs/benchmarks/libero.md#the-libero-series"><img src="assets/benchmarks/libero.jpg" width="150" alt="LIBERO series: LIBERO, LIBERO-Plus, LIBERO-PRO, VLA-Arena"><br><sub><b>LIBERO series</b></sub></a></td>
     <td align="center"><a href="docs/benchmarks/vla_eval.md#robocasa"><img src="assets/benchmarks/robocasa_panda.jpg" width="150" alt="RoboCasa series: RoboCasa v0.2 (PandaOmron), RoboCasa GR-1, RoboCasa365"><br><sub><b>RoboCasa series</b></sub></a></td>
-    <td align="center"><a href="docs/benchmarks/robotwin.md"><img src="assets/benchmarks/robotwin.jpg" width="150" alt="RoboTwin 2.0 series: RoboTwin 2.0, DOMINO"><br><sub><b>RoboTwin 2.0 series</b></sub></a></td>
+    <td align="center"><a href="docs/benchmarks/robotwin.md"><img src="assets/benchmarks/robotwin.jpg" width="150" alt="RoboTwin series: RoboTwin 2.0, DOMINO"><br><sub><b>RoboTwin series</b></sub></a></td>
     <td align="center"><a href="docs/benchmarks/robodojo.md"><img src="assets/benchmarks/robodojo.jpg" width="150" alt="RoboDojo"><br><sub><b>RoboDojo</b></sub></a></td>
-    <td align="center"><a href="docs/benchmarks/vla_eval.md"><img src="assets/benchmarks/vla_eval.jpg" width="150" alt="vla-evaluation-harness"><br><sub><b>vla-evaluation-harness</b></sub></a></td>
+    <td align="center"><a href="docs/benchmarks/behavior.md"><img src="assets/benchmarks/behavior.jpg" width="150" alt="BEHAVIOR-1K: Galaxea R1Pro household tasks"><br><sub><b>BEHAVIOR</b></sub></a></td>
   </tr>
   <tr>
     <td align="center"><a href="docs/benchmarks/handson.md"><img src="assets/benchmarks/handson.jpg" width="150" alt="HandsOn: bimanual ROKAE AR5 arms with Wuji dexterous hands"><br><sub><b>HandsOn</b></sub></a></td>
-    <td align="center"><a href="docs/benchmarks/egobench.md"><img src="assets/benchmarks/egobench.jpg" width="150" alt="EgoBench"><br><sub><b>EgoBench</b></sub></a></td>
-    <td align="center"><a href="docs/benchmarks/simple.md"><img src="assets/benchmarks/simple.jpg" width="150" alt="SIMPLE G1"><br><sub><b>SIMPLE G1</b></sub></a></td>
+    <td align="center"><a href="docs/benchmarks/simple.md"><img src="assets/benchmarks/simple.jpg" width="150" alt="SIMPLE"><br><sub><b>SIMPLE</b></sub></a></td>
     <td align="center"><a href="docs/benchmarks/locomanilab.md"><img src="assets/benchmarks/locomanilab.jpg" width="150" alt="LocoManiLab: Unitree G1 loco-manipulation under a whole-body controller"><br><sub><b>LocoManiLab</b></sub></a></td>
-    <td align="center"><a href="docs/benchmarks/vln_ce.md"><img src="assets/benchmarks/vln_ce.jpg" width="150" alt="VLN-CE"><br><sub><b>VLN-CE</b></sub></a></td>
+    <td align="center"><a href="docs/benchmarks/humanoiddojo.md"><img src="assets/benchmarks/humanoiddojo.jpg" width="150" alt="HumanoidDojo: Unitree G1 loco-manipulation in four scenes"><br><sub><b>HumanoidDojo</b></sub></a></td>
+    <td align="center"><a href="docs/benchmarks/README.md#suites"><img src="assets/benchmarks/more.jpg" width="150" alt="All benchmarks"><br><sub><b>See all →</b></sub></a></td>
   </tr>
 </table>
 <!-- gallery:end -->
@@ -38,8 +38,9 @@
 
 - [Introduction](#introduction)
 - [Architecture](#architecture)
-- [Repository structure](#repository-structure)
+- [Unified interface](#unified-interface)
 - [Supported benchmarks](#supported-benchmarks)
+- [Repository structure](#repository-structure)
 - [Quick start](#quick-start)
 - [Next steps](#next-steps)
 - [Contact](#contact)
@@ -59,31 +60,31 @@ scores that compare across systems and runs. The system under evaluation drives
 an ordinary [hiRobot](https://github.com/humanoidintelligence/hiRobot) `Robot`;
 that robot enforces the protocol and keeps the score.
 
-- **One benchmark layer, many suites**: arm, dual-arm, dexterous-hand, humanoid,
-  mobile-manipulation and navigation suites, centred on humanoid tasks, each run
-  under the protocol of its published evaluation code.
-- **The verdict is the benchmark's**: the robot the system drives is an
-  `Evaluator` that forces the seed, counts steps, latches success and refuses
-  commands once the episode is over. What the system says about itself is
-  recorded and never scored.
+- **One benchmark layer, many suites**: humanoids, not only arms. Humanoid
+  whole-body and loco-manipulation suites (RoboCasa GR-1, SIMPLE, EgoBench,
+  BiGym, LocoManiLab, LocoMan, HumanoidDojo) sit next to single-arm, dual-arm,
+  dexterous-hand, mobile-manipulation and navigation suites, and each runs under
+  the protocol of its published evaluation code.
+- **Policy and evaluation kept apart**: a policy sees a plain `hirobot.Robot`
+  with no benchmark API, so code written for a real robot runs on a benchmark
+  unchanged. That robot is an `Evaluator` that forces the seed, counts steps,
+  latches success and refuses commands once the episode is over; the benchmark
+  gives the verdict, and what the system says about itself is recorded, never
+  scored. A method can run as a server in its own environment, and hiBench
+  depends on hiRobot only.
 - **Natively agent friendly**: a `Policy` runs one whole episode, so an LLM agent
   that observes, plans and calls skills is scored the same way as a VLA that
   sends an action every step.
-- **Decoupled from the system**: a policy sees a plain `hirobot.Robot` with no
-  benchmark API, so code written for a real robot runs on a benchmark
-  unchanged. hiBench depends on hiRobot only; none of hiWBC, hiVLA or hiAgent
-  depend on it.
-- **Results you can pool and check**: one JSON line per episode, so a crashed
-  run resumes; workers that split a suite merge into one summary, and parts of
-  different runs are refused. Every rate comes with a 95% confidence interval.
-- **Sim and real, one result format**: real-robot suites use the system's own
-  robot, limit episodes by wall-clock time and take the verdict from the
-  benchmark's `judge` (for example an operator).
+- **One-command setup**: `hibench setup <suite>` checks the machine (GPU and
+  driver, EGL / OSMesa / Vulkan, disk), builds the suite's conda environment,
+  fetches its assets and ends with a short `idle` run; `--check` only reports
+  what is missing.
 
 > [!WARNING]
 > **Status: early development.** APIs are unstable and subject to change. The
-> simulator suites run in simulation but have no model baseline yet; the
-> policies for hiVLA and hiAgent are planned.
+> simulator suites run in simulation but have no model baseline yet. hiVLA and
+> hiAgent connect through glue scripts in their own repos; each has run only a
+> few LIBERO episodes so far (the agent has no successful one yet).
 >
 > **Safety on real robots.** A robot under software control can injure people and
 > damage itself. Read this repository carefully before running it on hardware,
@@ -95,13 +96,39 @@ that robot enforces the protocol and keeps the score.
 
 ## Architecture
 
-![hiBench architecture. Inside hiBench: a Benchmark (tasks, trials, seeds, step and time budgets, make_robot, judge, version) builds an env driver per task, one hiRobot Robot per suite, listed by embodiment: the toy reach, single arm (metaworld, libero, vla_arena), dual arm (robotwin, domino, robodojo), hand (adroit), humanoid (robocasa, simple, egobench), navigation (vln_ce) and the bridge vla_eval for SimplerEnv and the LIBERO family, over their simulators. run_benchmark wraps the driver in an Evaluator, a hiRobot Layer that forces the seed, counts steps, times the episode, latches success and ends the episode. The Evaluator and judge give the verdict, which goes into a SuiteResult, the episode log and the JSON summary that hibench merge combines. On the other side, the system under evaluation: a Policy that drives the Evaluator as a plain Robot, for example a VLA policy talking to hiVLA over the network, or a planned agent policy on hiAgent; for real-robot suites the policy supplies its own robot. The policy's SelfReport is recorded, never scored.](assets/architecture.png)
+![hiBench architecture. Inside hiBench: a Benchmark (tasks, trials, seeds, step and time budgets, make_robot, judge, version) builds an env driver per task, one hiRobot Robot per suite, listed by embodiment: the toy reach, single arm (metaworld, libero, vla_arena, libero_plus, libero_pro, libero_mem), dual arm (robotwin, domino, robodojo), hand (adroit, handson), humanoid (robocasa, simple, egobench, bigym, locomanilab, locoman, humanoiddojo), mobile manipulation (robocasa365, behavior), navigation (vln_ce) and the bridge vla_eval for SimplerEnv and the LIBERO family, over their simulators. run_benchmark wraps the driver in an Evaluator, a hiRobot Layer that forces the seed, counts steps, times the episode, latches success and ends the episode. The Evaluator and judge give the verdict, which goes into a SuiteResult, the episode log and the JSON summary that hibench merge combines. On the other side, the system under evaluation: a Policy named by --policy file.py:Class that drives the Evaluator as a plain Robot, for example hiVLA's or hiAgent's glue script talking over the network to hivla serve or hiagent serve in the method's own environment; for real-robot suites the policy supplies its own robot. The policy's SelfReport is recorded, never scored.](assets/architecture.png)
 
-A `Benchmark` builds one simulated hiRobot driver per task; `run_benchmark` wraps
-it in an `Evaluator` and hands that to the `Policy`, which drives it as a plain
-`Robot`. The verdict comes from the evaluator and the benchmark's `judge` and
-goes into a `SuiteResult`, the episode log and the JSON summary. The core
-concepts and the repository tree are in [Architecture](docs/architecture.md).
+A `Benchmark` builds one hiRobot driver per task; `run_benchmark` wraps it in an
+`Evaluator`, which the `Policy` drives as a plain `Robot` and which, with the
+benchmark's `judge`, gives the verdict. See [Architecture](docs/architecture.md).
+
+## Unified interface
+
+Every suite takes the same policy and writes the same result format, so
+switching benchmarks means changing only the suite name.
+
+| Piece | What it is | Details |
+|---|---|---|
+| `Policy` | The system under evaluation. Give `act(observation, episode) -> Action` for one action per step, or override `rollout(robot, episode)` to drive a whole episode (an agent, a real-robot stack). The robot it drives is a plain `hirobot.Robot` | [API: Policy](docs/api.md#policy) |
+| `--policy` | A registered name (`idle`), `path/to/file.py:Class` or `pkg.module:Class`. A method in its own environment (hiVLA, hiAgent) is a glue script in its repo's `examples/benchmark/hibench_policy.py` that talks to its server (`-p endpoint=...`) | [Run a method in its own environment](docs/getting_started.md#run-a-method-in-its-own-environment) |
+| `hibench run <suite>` / `run_benchmark` | Runs each task's trials under the suite's protocol. `-o` sets suite options, `-p` policy options; `--tasks` and `--trials` take a slice | [API: CLI](docs/api.md#cli) |
+| Results | `--out X.json` writes the summary: per-task rates with 95% intervals, micro and macro averages, report groups, suite metrics and how the run was made. `X.episodes.jsonl` has one line per episode for `--resume`, and `hibench merge` pools workers | [API: Results](docs/api.md#results) |
+
+## Supported benchmarks
+
+| Category | Suites |
+|---|---|
+| Toy | `reach` (no dependencies) |
+| Single arm | `metaworld` · `libero` · `libero_plus` · `libero_pro` · `libero_mem` · `vla_arena` |
+| Dual arm | `robotwin` · `domino` · `robodojo` |
+| Dexterous hand | `adroit` · `handson` |
+| Humanoid | `robocasa` · `simple` · `egobench` · `bigym` · `locomanilab` · `locoman` · `humanoiddojo` |
+| Mobile manipulation | `robocasa365` · `behavior` |
+| Navigation | `vln_ce` |
+| Bridge | `vla_eval`: SimplerEnv, LIBERO, RoboCasa v0.2, CALVIN |
+
+No suite has a model baseline yet. Each suite's protocol, extra, install steps and
+status are on its page in [Benchmarks](docs/benchmarks/README.md).
 
 ## Repository structure
 
@@ -114,17 +141,20 @@ hiBench/
 │   ├── types.py        # Task / Episode / SelfReport / EpisodeRecord / TaskResult / SuiteResult
 │   ├── benchmark.py    # Benchmark contract
 │   ├── evaluator.py    # Evaluator, EpisodeOver, ProtocolError
-│   ├── policy.py       # Policy contract and its default act loop
-│   ├── policies.py     # IdlePolicy (idle)
+│   ├── policy.py       # Policy contract, its default act loop, the built-in idle policy
 │   ├── registry.py     # benchmark and policy registries, entry-point discovery
 │   ├── runner.py       # run_benchmark, run spec / meta, task-id parsing
 │   ├── episodes.py     # per-episode JSONL log, resume
 │   ├── stats.py        # Wilson and stratified confidence intervals
-│   ├── cli.py          # hibench list / policies / tasks / run / merge
+│   ├── cli.py          # hibench list / policies / tasks / run / merge / install / fetch / status / setup
+│   ├── setup/          # hibench install / fetch / status / setup, from each suite's install.toml
 │   └── benchmarks/
 │       ├── reach.py    # dependency-free test suite
 │       ├── metaworld/  # Meta-World MT50
 │       ├── libero/     # LIBERO (5 suites, Franka, robosuite 1.4)
+│       ├── libero_mem/ # LIBERO-Mem (10 memory-dependent Franka tasks)
+│       ├── libero_plus/ # LIBERO-Plus (10,030 perturbed variants, LIBERO's driver)
+│       ├── libero_pro/ # LIBERO-PRO (perturbed LIBERO suites, LIBERO's driver)
 │       ├── vla_arena/  # VLA-Arena (170 Franka tasks, 11 suites x 3 levels)
 │       ├── robotwin/   # RoboTwin 2.0 (50 dual-arm tasks, Easy / Hard) and DOMINO (35 dynamic)
 │       ├── robodojo/   # RoboDojo (54 dual-arm tasks, Isaac Sim 5.1)
@@ -135,29 +165,27 @@ hiBench/
 │       ├── egobench/   # EgoBench (Unitree H1 + Inspire hands, Isaac Lab)
 │       ├── bigym/      # BiGym 2.0 (Unitree G1, 20 tasks, MuJoCo)
 │       ├── locomanilab/ # LocoManiLab (Unitree G1, 234 tasks, robosuite + WBC)
+│       ├── locoman/    # LocoMan (Unitree G1, 36 tasks, SONIC v1.1, MuJoCo)
+│       ├── humanoiddojo/ # HumanoidDojo Main (Unitree G1, 40 tasks, SONIC, MuJoCo + Isaac render)
 │       ├── robocasa365/ # RoboCasa365 target50 (50 PandaOmron kitchen tasks)
+│       ├── behavior/   # BEHAVIOR Challenge 2026 (100 activities, R1Pro, Isaac Sim 5.1)
 │       ├── vln_ce/     # VLN-CE (R2R-CE, RxR-CE) on habitat-sim 0.1.7
 │       └── vla_eval/   # bridge to vla-evaluation-harness simulators
 ├── docs/
-│   ├── getting_started.md  # after the README: long runs, write a policy
+│   ├── getting_started.md  # after the README: long runs, write a policy, methods in their own env
 │   ├── architecture.md     # the layers, core concepts and this tree
 │   ├── api.md              # public API reference
 │   └── benchmarks/         # suite table, shared install steps, one page per suite
+├── examples/           # copy-and-run examples: a policy, a method-repo glue template, split + merge
 └── tests/              # pytest suite; no simulator, GPU or network needed
 ```
 
 </details>
 
-## Supported benchmarks
-
-The suites, with the protocol each follows, its extra, its status and a page
-per suite, are listed in [Benchmarks](docs/benchmarks/README.md).
-
 ## Quick start
 
-hiBench needs Python 3.9 or later. The core depends on numpy and hiRobot 0.0.9
-or later (for `Evaluator.idle_step()`). hiRobot is not on PyPI, so install it
-from its repository first.
+**Setup.** hiBench needs Python 3.9 or later and hiRobot 0.0.16 or later, which
+is not on PyPI, so install it from its repository first.
 
 ```bash
 pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
@@ -167,8 +195,12 @@ pip install -e .                 # core: contracts, runner, CLI, the reach suite
 pip install -e '.[dev]' && python -m pytest   # no simulator, GPU or network needed
 ```
 
-**Without a simulator.** The built-in `reach` suite needs nothing beyond the core. List benchmarks,
-policies, and the tasks of one benchmark:
+For a simulator suite, `hibench setup <suite>` checks the machine, builds the
+suite's environment and ends with a short `idle` run; `--check` only reports what is
+missing ([Install a suite](docs/benchmarks/README.md#install-a-suite)).
+
+**Without a simulator.** The built-in `reach` suite needs nothing beyond the core.
+List benchmarks, policies, and the tasks of one benchmark:
 
 ```bash
 hibench list                       # reach
@@ -176,16 +208,14 @@ hibench policies                   # idle
 hibench tasks reach -o trials=2
 ```
 
-Run a policy on a benchmark. `-o` sets benchmark options and `-p` policy
-options. The `idle` policy holds the start pose, so every episode runs out its
-step budget; use it to check a suite's wiring without a model.
+Run a policy on a benchmark. The `idle` policy holds the start pose, so every
+episode runs out its step budget; use it to check a suite's wiring without a model.
 
 ```bash
 hibench run reach --policy idle -o max_steps=10 --out run.json
 ```
 
-It prints one line per episode (`task 0 trial 0 seed=0 success=False
-ended=max_steps steps=10 ...`), then each task's rate with its 95% interval and
+It prints one line per episode, then each task's rate with its 95% interval and
 the suite's micro and macro averages.
 
 **From Python.**
@@ -201,12 +231,13 @@ result = run_benchmark(make_benchmark("reach", trials=3), Policy(act=act))
 print(f"{result.success_rate:.0%} over {result.num_episodes} episodes")   # 100% over 9 episodes
 ```
 
-**On a simulator suite.** Simulator SDKs conflict with each other (robosuite versions, Python pins), so
-each simulator suite is an extra named after the suite and is installed into an
-environment of its own, together with hiRobot and hiBench. Importing hiBench or
-listing benchmarks needs no simulator: suites import their SDK only when a scene
-is built. The suite's page lists the environment, then the same `idle` check
-works on it:
+**On a simulator suite.** Simulator SDKs conflict with each other, so each
+simulator suite gets an environment of its own with hiRobot, hiBench and the
+extra named after the suite; suites import their SDK only when a scene is built.
+`hibench install <suite>` builds that environment for suites with an install
+manifest (`src/hibench/benchmarks/<suite>/install.toml`); for the others,
+[Install a suite](docs/benchmarks/README.md#install-a-suite) and the suite's page list the
+steps. Then the same `idle` check works on it:
 
 ```bash
 pip install -e '.[metaworld]'      # in the suite's own environment
@@ -217,10 +248,11 @@ MUJOCO_GL=egl hibench run metaworld --policy idle --trials 1 --tasks 0 -o max_st
 
 | To | Read |
 |---|---|
-| See the interface: `Benchmark`, `Evaluator`, `Policy` and every call | [API reference](docs/api.md) |
+| Every class and call | [API reference](docs/api.md) |
 | Pick a suite and set up its simulator | [Benchmarks](docs/benchmarks/README.md) |
 | Evaluate your own system | [Getting started](docs/getting_started.md#write-a-policy) |
 | Resume a long run, split it across workers | [Getting started](docs/getting_started.md#long-runs-resume-and-split) |
+| Start from a working file | [Examples](examples/README.md) |
 | Add a benchmark suite | [Benchmarks](docs/benchmarks/README.md#add-a-benchmark), [Contributing](CONTRIBUTING.md) |
 
 ## Contact
@@ -259,14 +291,15 @@ with GR00T's eval, [SIMPLE](https://github.com/USC-PSI-Lab/SIMPLE),
 the [Ego Humanoid Manipulation Benchmark](https://github.com/quincy-u/Ego_Humanoid_Manipulation_Benchmark)
 with EgoVLA's eval, [BiGym 2.0](https://github.com/swirl-uk/BiGym2),
 [LocoManiLab](https://github.com/Gamma-Robot/LocoManiLab),
-[RoboCasa365](https://github.com/robocasa/robocasa), [VLN-CE](https://github.com/jacobkrantz/VLN-CE) and
+[HumanoidDojo](https://github.com/HumanoidDojo/HumanoidDojo-Benchmark),
+[RoboCasa365](https://github.com/robocasa/robocasa), [BEHAVIOR-1K](https://github.com/StanfordVL/BEHAVIOR-1K),
+[VLN-CE](https://github.com/jacobkrantz/VLN-CE) and
 [vla-evaluation-harness](https://github.com/allenai/vla-evaluation-harness).
 The VLA-Arena task table is generated from VLA-Arena (Apache-2.0), the RoboDojo task table
 from RoboDojo (MIT, Copyright (c) 2026 RoboDojo Contributors), the Meta-World
 instructions come from starVLA (MIT), the EgoBench start poses from EgoVLA
 (MIT, Copyright (c) 2025 The EgoVLA Project Developers), and the HandsOn task
-table, budgets and public trial seeds from HandsOn (MIT, TsinghuaC3I). The EgoBench tile in the
-gallery above is cropped from EgoVLA's teaser image (same license). The RoboCasa series
+table, budgets and public trial seeds from HandsOn (MIT, TsinghuaC3I). The RoboCasa series
 tile is a render of [RoboCasa](https://github.com/robocasa/robocasa) v0.2 scenes and
 objects (assets CC BY 4.0, the RoboCasa Team). The LocoManiLab tile shows the
 [AI2-THOR](https://ai2thor.allenai.org/) iTHOR FloorPlan13 kitchen as converted by
@@ -274,7 +307,13 @@ objects (assets CC BY 4.0, the RoboCasa Team). The LocoManiLab tile shows the
 Institute for AI). The HandsOn tile shows
 "[Old Fashioned Wooden Blocks](https://sketchfab.com/3d-models/old-fashioned-wooden-blocks-8331752cf38243638b0681f5ea230c28)"
 by [CurlyFryWhy](https://sketchfab.com/CurlyFryWhy), licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and vendored by HandsOn.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and vendored by HandsOn. The BEHAVIOR tile is a render of a
+[BEHAVIOR-1K](https://behavior.stanford.edu/) scene and objects from the BEHAVIOR Data Bundle
+(Stanford Vision and Learning Group, under the BEHAVIOR Dataset EULA for non-commercial academic
+research), shown here as a screenshot only; hiBench does not redistribute the data. The
+HumanoidDojo tile is a render of HumanoidDojo's Apartment scene (scene bundles Apache-2.0,
+embedded third-party assets under their own licenses) with the Unitree G1 (BSD-3-Clause), shown
+here as a screenshot only; hiBench does not redistribute the assets.
 
 ## License
 

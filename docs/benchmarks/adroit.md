@@ -60,6 +60,10 @@ stop on success. The `goal_steps` metric counts env steps with the goal met
 
 ## Environment
 
+`hibench setup adroit` builds this environment, fetches its assets and runs a
+short `idle` episode; see [Install a suite](README.md#install-a-suite). The rest
+of this section is the setup by hand.
+
 Its own environment, verified with Python 3.11:
 
 ```bash

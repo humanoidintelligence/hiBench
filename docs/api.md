@@ -34,7 +34,7 @@ their reference is hiRobot's `docs/api.md`.
 |---|---|---|---|
 | `Benchmark` | ABC | `hibench.benchmark` | A suite: protocol plus the world, see [Benchmark](#benchmark) |
 | `Policy` | class | `hibench.policy` | The system under evaluation, see [Policy](#policy) |
-| `IdlePolicy` | class | `hibench.policies` | The built-in `idle` policy |
+| `IdlePolicy` | class | `hibench.policy` | The built-in `idle` policy |
 | `Evaluator` | class (`hirobot.Layer`) | `hibench.evaluator` | The robot a policy is handed, see [Evaluator](#evaluator) |
 | `EpisodeOver`, `ProtocolError` | exceptions (`RuntimeError`) | `hibench.evaluator` | A command after the end; a broken protocol |
 | `Task`, `Episode`, `SelfReport` | dataclasses | `hibench.types` | What a suite lists, what a policy is told, what a policy claims |
@@ -105,8 +105,13 @@ the evaluator; they are passed so a policy can plan with them.
 ### `SelfReport`
 
 What a policy claims about its episode (for example an agent's `finish` call):
-`success: bool | None = None`, `summary: str = ""`. Recorded in the episode's
-`self_success` / `self_summary` next to the verdict; never scored.
+`success: bool | None = None`, `summary: str = ""`, and
+`metrics: dict[str, Any] = {}`, what the policy measured about itself, such as
+an agent's LLM calls, tokens, latency or cost. Recorded in the episode's
+`self_success` / `self_summary` / `self_metrics` next to the verdict; never
+scored. `metrics` must be JSON: string keys, and numbers, strings, booleans,
+`null`, lists or nested dicts as values. A value JSON cannot hold (an object,
+NaN) is stored as its `str()` with a warning, so the result files still write.
 
 ## Benchmark
 
@@ -207,11 +212,17 @@ what the robot does during an episode, from a scripted controller to a VLA
 model or an LLM agent. `options` come from `hibench run -p key=value` or the
 caller and are recorded as part of the run's identity, so a policy must take
 whatever identifies its model (a checkpoint path or hash) as an option: two
-runs with equal options count as the same run.
+runs with equal options count as the same run. Options named in
+`location_options` (default `("endpoint",)`) say where the system runs, not
+which system it is; they are recorded in `meta["policy_location"]` and left out
+of the identity, so workers that talk to different servers of one model merge.
 
 | Member | Kind | Meaning |
 |---|---|---|
-| `name` | class attribute | Registry name, set by `register_policy` |
+| `name` | class attribute | The name in the run's identity: set by `register_policy`, or by a class loaded by path itself; empty means the class name |
+| `source` | attribute | The `file.py:Class` / `module:Class` it was loaded from by `make_policy`, else `None`; recorded in `meta["policy_source"]`, not in the identity |
+| `location_options` | class attribute | Option names kept out of the run's identity; default `("endpoint",)` |
+| `identity_options`, `location` | properties | `options` without, and with only, the `location_options` |
 | `setup()` | method | Called once before the first episode (connect to model servers, ...) |
 | `act(observation, episode) -> Action` | method | The action for one observation, called once per step by the default `rollout`. Default: the `act` passed to the constructor; `NotImplementedError` if there is none |
 | `rollout(robot, episode) -> SelfReport \| None` | method | Run one episode on `robot` and return once it is over: when `robot.done` turns true, when the policy gives up, or when a command raises `EpisodeOver` (the runner also catches it). Default: the loop below |
@@ -266,13 +277,35 @@ mypolicy = "mypkg.policy:MyPolicy"
 | Function | Meaning |
 |---|---|
 | `register_benchmark(name)` / `register_policy(name)` | Class decorator; sets `cls.name`. `ValueError` if the name is taken, `TypeError` if the class is not a `Benchmark` / `Policy` |
-| `get_benchmark(name)` / `get_policy(name)` | The class; `KeyError` listing the available names |
+| `get_benchmark(name)` / `get_policy(name)` | The class; `KeyError` listing the available names. `get_policy` also takes a path (below) |
 | `make_benchmark(name, **options)` / `make_policy(name, **options)` | Construct one |
 | `available_benchmarks()` / `available_policies()` | Sorted names, entry points included |
 
 Keep heavy imports (simulator, torch, model client, agent SDK) out of the module
 the entry point names, or inside functions, so that `hibench list` stays fast
 and works without them.
+
+A policy can also be named by where its class lives, with no registration
+(`get_policy`, `make_policy` and `hibench run --policy` all take it):
+
+- `path/to/file.py:ClassName` loads the file; the part before the last `:` is a
+  file when it ends in `.py`. Relative paths start from the working directory;
+  `~` is expanded. POSIX paths only.
+- `pkg.module:ClassName` imports the module.
+
+`ClassName` may be dotted (`Outer.Inner`) and must name a `Policy` subclass
+(`TypeError` otherwise; a missing file, module or class raises
+`FileNotFoundError`, `ModuleNotFoundError` or `AttributeError`). A file is loaded
+once, as module `_hibench_policy_<hash of its resolved path>`, so it never
+shadows a module of the same name on `sys.path`. The class is not registered:
+the run's identity uses its `name`, or the class name when `name` is empty, and
+the path is recorded in `meta["policy_source"]`, so one file in two checkouts is
+one run. An unknown name's `KeyError` suggests the path form. Method repos keep
+their glue to hiBench as such a script, outside their core package: hiVLA's and
+hiAgent's are `examples/benchmark/hibench_policy.py` in their repos. When such a
+file imports a missing `hivla` or `hiagent`, the `ModuleNotFoundError` names the
+client to install in the benchmark's environment (`hivla[client]`, or `hiagent`
+with `hirobot[mcp]`).
 
 ## run_benchmark
 
@@ -317,7 +350,7 @@ One episode, as judged by the evaluator.
 | `sim_s` | `float \| None` | Simulated seconds from reset to the end (`now()` difference); `None` on a robot that is not `simulated` |
 | `wall_s` | `float` | Wall-clock seconds from reset to the end. It includes inference, rendering and scheduling, so compare it only on the same hardware; `steps` and `sim_s` compare across machines |
 | `reward` | `float` | The environment's last `reward` |
-| `self_success`, `self_summary` | `bool \| None`, `str` | The policy's `SelfReport`; never scored |
+| `self_success`, `self_summary`, `self_metrics` | `bool \| None`, `str`, `dict[str, Any]` | The policy's `SelfReport`; never scored. Results written before `self_metrics` existed load with `{}` |
 | `metrics` | `dict[str, float]` | The benchmark's `episode_metrics` |
 
 ### `TaskResult`
@@ -362,11 +395,13 @@ equal trials per task the two rates are equal; their intervals differ.
 | `schema_version` | Layout of the result files (`1`) |
 | `spec` | The run's identity, from `run_spec`: `benchmark`, `benchmark_version`, `options`, `policy`, `policy_options`, `trials`, `max_steps` |
 | `task_ids` | Tasks this run covers |
+| `policy_location` | The policy's `location_options` that were given (e.g. `endpoint`); kept out of `spec` |
+| `policy_source` | The `file.py:Class` / `module:Class` the policy was loaded from; only when named by path, kept out of `spec` |
 | `suite_task_ids`, `groups` | The whole suite's task ids, and per `report_groups` key and tag value the task ids it holds; used for `complete` |
 | `versions` | `hibench`, `hirobot`, `python`, and `git` (commit of a hiBench checkout, `-dirty` with local edits; `null` for an installed package) |
 | `host`, `started`, `finished` | Machine, ISO-8601 UTC times |
 | `resumed_episodes` | Episodes taken from a log on `--resume` |
-| `hosts`, `workers`, `wall_s`, `episodes_per_hour` | After a merge; the last two with `--wall-s` |
+| `hosts`, `workers`, `policy_locations`, `wall_s`, `episodes_per_hour` | After a merge; `policy_locations` / `policy_sources` list each distinct `policy_location` / `policy_source`; the last two with `--wall-s` |
 
 ## Episode log and resume
 
@@ -426,13 +461,20 @@ hibench policies                               # registered policies
 hibench tasks BENCH [-o KEY=VALUE ...]         # a benchmark's tasks
 hibench run BENCH --policy NAME [options]      # evaluate
 hibench merge A.json B.json ... [--wall-s S] [--out OUT.json]
+hibench setup SUITE [--check] [--json] [-y]    # system check, env, data, idle smoke run
+hibench install SUITE [--dry-run] [--home H]   # build a suite's environment
+hibench fetch SUITE                            # assets only
+hibench status [SUITE ...]                     # what is installed
 ```
+
+`setup`, `install`, `fetch` and `status` read each suite's `install.toml`; see
+[Install a suite](benchmarks/README.md#install-a-suite) for their flags and exit codes.
 
 `hibench run` options:
 
 | Option | Meaning |
 |---|---|
-| `--policy NAME` | Registered policy (required) |
+| `--policy NAME` | Policy (required): a registered name, `path/to/file.py:ClassName` or `pkg.module:ClassName` ([registries](#registries-and-entry-points)) |
 | `-o`, `--option KEY=VALUE` | Benchmark option, repeatable. Values are parsed as JSON when they can be (`trials=5` is an int, `suite=libero_10` a string) |
 | `-p`, `--policy-option KEY=VALUE` | Policy option, repeatable, parsed the same way |
 | `--tasks IDS` | Task ids and ranges, e.g. `0-9` or `0,2,4`; default all |

@@ -1,0 +1,74 @@
+# Install manifest for the libero_mem suite (`hibench setup libero_mem`); see
+# docs/benchmarks/libero_mem.md#environment. LIBERO-Mem ships its own forks of robosuite
+# (1.4.1) and robomimic under thirdparty/, which replace the PyPI ones, so it gets its
+# own environment. Versions follow vla-evaluation-harness docker/Dockerfile.libero_mem
+# (Python 3.11, CPU torch 2.1.0, mujoco 3.2.3, numpy 1.24.4).
+suite = "libero_mem"
+python = "3.11"
+extra = "libero_mem"
+note = "the init states come from the 410 MB LIBERO-Mem-Raw demos; `hibench fetch libero_mem` alone re-runs that step"
+check = "{python} -c 'import torch, robosuite, robomimic, libero.libero.envs'"
+
+[[pip]]
+name = "torch"
+args = ["torch==2.1.0", "--index-url", "https://download.pytorch.org/whl/cpu"]
+
+# Before the extra, so the robosuite fork's unpinned opencv keeps numpy 1.x.
+[[pip]]
+name = "opencv"
+args = ["opencv-python<4.12"]
+
+[[pip]]
+name = "huggingface_hub"
+args = ["huggingface_hub>=0.23"]
+
+[[sources]]
+name = "libero-mem"
+url = "https://github.com/libero-mem/libero-mem.git"
+commit = "0eee0defa4024e51511b6e15a79f30e9620209de"
+install = "editable-compat"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+# The bundled forks, not PyPI's. robomimic pulls torchvision and tensorboard it never
+# uses at eval time, so both go in without deps.
+[[build]]
+name = "thirdparty"
+run = "{python} -m pip install --no-deps -e {src:libero-mem}/thirdparty/robomimic -e {src:libero-mem}/thirdparty/robosuite"
+check = """{python} -c 'import robosuite, robomimic, sys, os; r = os.path.realpath(sys.argv[1]); \
+sys.exit(0 if all(os.path.realpath(m.__file__).startswith(r) for m in (robosuite, robomimic)) else 1)' \
+{src:libero-mem}/thirdparty"""
+
+[[files]]
+path = "config.yaml"
+content = """benchmark_root: {src:libero-mem}/libero/libero
+bddl_files: {src:libero-mem}/libero/libero/bddl_files
+init_states: {src:libero-mem}/libero/libero/init_files
+datasets: {src:libero-mem}/libero/datasets
+assets: {src:libero-mem}/libero/libero/assets
+"""
+
+# Upstream ships .pruned_init files for 4 of the 10 tasks. The eval restores the
+# init_state of each of the 120 episodes of the LIBERO-Mem-Raw demos (HF dataset
+# libero-mem/LIBERO-Mem-Raw, MIT, not gated, pinned to 61917674), so all 10 are built
+# from those, in demo order; for the 4 shipped ones the result equals upstream's file.
+# The demos are removed once converted.
+[[assets]]
+name = "init-states"
+size = "410 MB download, 20 MB kept"
+run = """set -e; T={home}/downloads/libero_mem; \
+{python} -m hibench.benchmarks.libero_mem.init_states "$T" \
+{src:libero-mem}/libero/libero/init_files/libero_mem; rm -rf "$T"
+"""
+check = "test $(ls {src:libero-mem}/libero/libero/init_files/libero_mem/KITCHEN_SCENE1_*.pruned_init 2>/dev/null | wc -l) -eq 10"
+
+[system]
+gl = "egl"
+disk_gb = 4
+
+[smoke]
+max_steps = 20
+
+[env]
+LIBERO_CONFIG_PATH = "{config}"
+MUJOCO_GL = "egl"

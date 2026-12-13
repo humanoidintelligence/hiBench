@@ -1,0 +1,18 @@
+# Install manifest for the metaworld suite (`hibench install metaworld`); see
+# docs/benchmarks/README.md#install-a-suite. Meta-World is on PyPI and ships its assets,
+# so the `metaworld` extra is all it needs.
+suite = "metaworld"
+python = "3.11"
+extra = "metaworld"
+check = "{python} -c 'import metaworld, mujoco, gymnasium'"
+
+# What `hibench setup` checks on the machine, and its short idle run.
+[system]
+gl = "egl"
+disk_gb = 5
+
+[smoke]
+max_steps = 20
+
+[env]
+MUJOCO_GL = "egl"

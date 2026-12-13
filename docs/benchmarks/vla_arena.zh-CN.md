@@ -58,6 +58,9 @@ extrapolation、long horizon）、11 个套件和 3 个难度级别（L0 基础�
 
 ## 环境
 
+`hibench setup vla_arena` 会建好这个环境、下载资源，最后跑一个很短的 `idle` 回合，
+见[安装套件](README.zh-CN.md#安装套件)。本节下面是手动搭建的步骤。
+
 Python 3.11，搭配 mujoco 3.5.0、robosuite 1.5.1 和 numpy 1.26.4（上游的 `envs/base/uv.lock`），使用单独的环境：
 robosuite 1.5 与 LIBERO 的 1.4 冲突。mujoco 4 会让 robosuite 1.5.1 无法工作。
 

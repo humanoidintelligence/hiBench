@@ -1,0 +1,68 @@
+# Install manifest for the libero_plus suite (`hibench setup libero_plus`); see
+# docs/benchmarks/libero_plus.md#environment. LIBERO-Plus is a fork of LIBERO that installs
+# the same `libero` package, so it gets its own environment. As for LIBERO: editable in
+# compat mode with --no-deps, CPU torch, and a config.yaml so it does not prompt on
+# first import. ImageMagick (for wand's sensor-noise blur) comes from conda-forge.
+suite = "libero_plus"
+python = "3.11"
+extra = "libero_plus"
+note = "the scene assets are a 6.4 GB zip; `hibench fetch libero_plus` alone re-runs that step"
+# wand first: it cannot load the library once torch is loaded (the driver does the same).
+check = "MAGICK_HOME={prefix} {python} -c 'import wand.image, torch, robosuite, libero.libero.envs'"
+
+[[pip]]
+name = "torch"
+args = ["torch==2.1.0", "--index-url", "https://download.pytorch.org/whl/cpu"]
+
+[[pip]]
+name = "huggingface_hub"
+args = ["huggingface_hub>=0.23"]
+
+[[sources]]
+name = "LIBERO-plus"
+url = "https://github.com/sylvestf/LIBERO-plus.git"
+commit = "4976dc30028e805ff8094b55501d532c48fec182"
+install = "editable-compat"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+[[build]]
+name = "imagemagick"
+run = "{conda} install -y -p {prefix} -c conda-forge imagemagick"
+check = "ls {prefix}/lib/libMagickWand-7.*.so >/dev/null 2>&1"
+
+[[files]]
+path = "config.yaml"
+content = """benchmark_root: {src:LIBERO-plus}/libero/libero
+bddl_files: {src:LIBERO-plus}/libero/libero/bddl_files
+init_states: {src:LIBERO-plus}/libero/libero/init_files
+datasets: {src:LIBERO-plus}/libero/datasets
+assets: {src:LIBERO-plus}/libero/libero/assets
+"""
+
+# assets.zip from the Hugging Face dataset Sylvest/LIBERO-plus (MIT, not gated), pinned
+# to revision dd2bd61b (2026-12-13). Its assets/ directory goes to libero/libero/assets;
+# the zip is removed once unpacked.
+[[assets]]
+name = "assets"
+size = "6.4 GB download, about 7 GB unpacked"
+run = """set -e; R={src:LIBERO-plus}/libero/libero; T={home}/downloads/libero_plus; \
+mkdir -p "$T"; {python} -c 'import sys; from huggingface_hub import hf_hub_download; \
+hf_hub_download("Sylvest/LIBERO-plus", "assets.zip", repo_type="dataset", \
+revision="dd2bd61b7d9a6fef1abc52d606e983b41886a149", local_dir=sys.argv[1])' "$T"; \
+rm -rf "$T/x"; {python} -m zipfile -e "$T/assets.zip" "$T/x"; \
+rm -rf "$R/assets"; mv "$(find "$T/x" -type d -name assets -print -quit)" "$R/assets"; \
+rm -rf "$T"
+"""
+check = "test -d {src:LIBERO-plus}/libero/libero/assets/scenes && test -d {src:LIBERO-plus}/libero/libero/assets/textures"
+
+[system]
+gl = "egl"
+disk_gb = 20
+
+[smoke]
+max_steps = 20
+
+[env]
+LIBERO_CONFIG_PATH = "{config}"
+MUJOCO_GL = "egl"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import platform
 import socket
@@ -15,7 +16,15 @@ from typing import Any, Callable
 from hibench.benchmark import Benchmark
 from hibench.evaluator import EpisodeOver, Evaluator
 from hibench.policy import Policy
-from hibench.types import SCHEMA_VERSION, Episode, EpisodeRecord, SuiteResult, Task, TaskResult
+from hibench.types import (
+    SCHEMA_VERSION,
+    Episode,
+    EpisodeRecord,
+    SelfReport,
+    SuiteResult,
+    Task,
+    TaskResult,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,15 +56,19 @@ def run_spec(
     Parts of one run (workers, a resumed run) must have equal specs to be
     pooled. The policy's options are all that tells two models apart, so a
     policy must take whatever identifies its model (a checkpoint path or hash)
-    as an option. Values pass through JSON so that a spec read back from a
-    file compares equal to a freshly built one.
+    as an option. Options that only say where the policy runs
+    (:attr:`Policy.location_options`, e.g. ``endpoint``) are left out, and so is
+    the file or module a policy was loaded from (:attr:`Policy.source`): the
+    policy is identified by its :attr:`~Policy.name`, or its class name. Values
+    pass through JSON so that a spec read back from a file compares equal to a
+    freshly built one.
     """
     spec = {
         "benchmark": benchmark.name,
         "benchmark_version": benchmark.version,
         "options": benchmark.options,
-        "policy": policy.name,
-        "policy_options": policy.options,
+        "policy": policy.name or type(policy).__name__,
+        "policy_options": policy.identity_options,
         "trials": trials,
         "max_steps": max_steps,
     }
@@ -72,8 +85,10 @@ def run_meta(
 ) -> dict[str, Any]:
     """A result's ``meta``: the :func:`run_spec` plus what ran where, when and with what.
 
-    ``task_ids`` (the slice this run covers), ``versions``, ``host`` and the
-    times stay outside ``spec``: they may differ between parts of one run.
+    ``task_ids`` (the slice this run covers), ``policy_location`` (the policy's
+    :attr:`~Policy.location_options`), ``policy_source`` (the file or module a
+    policy named by path came from), ``versions``, ``host`` and the times stay
+    outside ``spec``: they may differ between parts of one run.
     ``finished`` is added by :func:`run_benchmark` when the run ends.
 
     ``suite_task_ids`` and ``groups`` (per :attr:`Benchmark.report_groups` key,
@@ -93,6 +108,8 @@ def run_meta(
         "schema_version": SCHEMA_VERSION,
         "spec": run_spec(benchmark, policy, trials=trials, max_steps=max_steps),
         "task_ids": list(task_ids),
+        "policy_location": json.loads(json.dumps(policy.location, default=str)),
+        **({"policy_source": policy.source} if policy.source else {}),
         "suite_task_ids": [t.task_id for t in every],
         "groups": groups,
         "versions": _versions(),
@@ -264,6 +281,7 @@ def _run_task(
                 error=error,
                 self_success=report.success if report else None,
                 self_summary=report.summary if report else "",
+                self_metrics=_self_metrics(report, task, trial),
                 metrics=metrics,
             )
             records.append(record)
@@ -278,6 +296,37 @@ def _run_task(
 def _task_result(task: Task, n_trials: int, records: list[EpisodeRecord]) -> TaskResult:
     return TaskResult(task.task_id, task.name, task.instruction, n_trials,
                       sum(r.success for r in records), records)
+
+
+def _self_metrics(report: SelfReport | None, task: Task, trial: int) -> dict[str, Any]:
+    """The report's ``metrics`` as plain JSON, so the result files always write.
+
+    A value JSON cannot hold (an object, NaN) is kept as its ``str()`` with a
+    warning rather than failing an episode that already ran.
+    """
+    metrics = getattr(report, "metrics", None) or {}
+    if not isinstance(metrics, dict):
+        logger.warning("task %d trial %d: SelfReport.metrics is a %s, not a dict; dropped",
+                       task.task_id, trial, type(metrics).__name__)
+        return {}
+    try:
+        return json.loads(json.dumps(metrics, allow_nan=False))
+    except (TypeError, ValueError) as exc:
+        logger.warning("task %d trial %d: SelfReport.metrics is not plain JSON (%s); "
+                       "unsupported values kept as strings", task.task_id, trial, exc)
+        return json.loads(json.dumps(_jsonable(metrics)))
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float) and math.isfinite(value):
+        return value
+    return str(value)
 
 
 def _sim_s(evaluator: Evaluator) -> float | None:

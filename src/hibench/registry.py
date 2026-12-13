@@ -9,10 +9,20 @@ unknown name::
 
     [project.entry-points."hibench.policies"]
     mypolicy = "mypkg.policy:MyPolicy"
+
+A policy can also be named by where its class lives, without registering it:
+``path/to/file.py:ClassName`` loads the file, ``pkg.module:ClassName`` imports
+the module (see :func:`get_policy`). Method repos keep their hiBench glue as such
+a script outside their core package.
 """
 
 from __future__ import annotations
 
+import hashlib
+import importlib
+import importlib.util
+import os
+import sys
 from importlib.metadata import entry_points
 from typing import Any, Callable, Generic, TypeVar
 
@@ -111,18 +121,116 @@ def register_policy(name: str) -> Callable[[type[Policy]], type[Policy]]:
     return _POLICIES.register(name)
 
 
+#: Hints for names a method repo used to register through an entry point.
+_MOVED_POLICIES = {
+    "hivla": "hiVLA's examples/benchmark/hibench_policy.py:HiVlaPolicy",
+    "hiagent": "hiAgent's examples/benchmark/hibench_policy.py:HiAgentPolicy",
+}
+
+#: What a method's glue script needs installed in the benchmark's environment.
+_METHOD_CLIENTS = {
+    "hivla": "hivla[client]",
+    "hiagent": "hiagent with hirobot[mcp]",
+}
+
+
+def is_policy_path(spec: str) -> bool:
+    """Whether ``spec`` names a class by file or module (``X:Class``), not by registry name."""
+    return ":" in spec
+
+
 def get_policy(name: str) -> type[Policy]:
-    """Look up a policy class by name (built-in or entry point).
+    """Look up a policy class by registry name, file path or module path.
+
+    - ``name``: a built-in or entry-point policy.
+    - ``path/to/file.py:ClassName``: the file is loaded as a module (a relative
+      path is taken from the working directory, ``~`` is expanded). The part
+      before the last ``:`` is a file when it ends in ``.py``. POSIX paths only:
+      a Windows drive letter is not handled.
+    - ``pkg.module:ClassName``: the module is imported normally.
+
+    ``ClassName`` may be dotted (``Outer.Inner``). A class loaded by path is not
+    registered: the run identity uses its own :attr:`~Policy.name`, or the class
+    name when that is empty. Loading one file twice returns the same class. The
+    module is named ``_hibench_policy_<hash of the resolved path>``, so it never
+    shadows a module on ``sys.path``; the file's own imports resolve as usual.
 
     Raises:
         KeyError: If no policy is registered under ``name``.
+        ValueError: If ``name`` has an empty path or class part.
+        FileNotFoundError: If the file does not exist.
+        ModuleNotFoundError: If the module cannot be imported. When a file imports
+            a missing ``hivla`` or ``hiagent``, the message names the client to install.
+        AttributeError: If the file or module has no such class.
+        TypeError: If the object found is not a ``Policy`` subclass.
     """
-    return _POLICIES.get(name)
+    if is_policy_path(name):
+        return _load_policy_class(name)
+    try:
+        return _POLICIES.get(name)
+    except KeyError as e:
+        hint = (". A policy outside the registry is named by path: "
+                "--policy path/to/file.py:ClassName or pkg.module:ClassName")
+        if name in _MOVED_POLICIES:
+            hint += f" ({name} is now {_MOVED_POLICIES[name]})"
+        raise KeyError(e.args[0] + hint) from None
+
+
+def _load_policy_class(spec: str) -> type[Policy]:
+    where, _, attr = spec.rpartition(":")
+    if not where or not attr:
+        raise ValueError(f"policy {spec!r}: expected path/to/file.py:ClassName "
+                         "or pkg.module:ClassName")
+    module = _load_file(where) if where.endswith(".py") else importlib.import_module(where)
+    obj: Any = module
+    for part in attr.split("."):
+        try:
+            obj = getattr(obj, part)
+        except AttributeError:
+            raise AttributeError(f"policy {spec!r}: {where} has no {attr!r}") from None
+    if not (isinstance(obj, type) and issubclass(obj, Policy)):
+        raise TypeError(f"policy {spec!r}: {obj!r} is not a subclass of hibench.policy.Policy")
+    return obj
+
+
+def _load_file(path: str) -> Any:
+    real = os.path.realpath(os.path.expanduser(path))
+    if not os.path.isfile(real):
+        raise FileNotFoundError(f"policy file not found: {path}")
+    mod_name = "_hibench_policy_" + hashlib.sha1(real.encode()).hexdigest()[:16]
+    if mod_name in sys.modules:
+        return sys.modules[mod_name]
+    spec = importlib.util.spec_from_file_location(mod_name, real)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load policy file {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module  # before exec: dataclasses and pickle look it up
+    try:
+        spec.loader.exec_module(module)
+    except ModuleNotFoundError as e:
+        del sys.modules[mod_name]
+        client = _METHOD_CLIENTS.get((e.name or "").split(".")[0])
+        if client is None:
+            raise
+        raise ModuleNotFoundError(f"policy file {path} imports {e.name!r}, which is not installed "
+                                  f"here; install {client} in the benchmark's environment",
+                                  name=e.name) from e
+    except BaseException:
+        del sys.modules[mod_name]
+        raise
+    return module
 
 
 def make_policy(name: str, **options: Any) -> Policy:
-    """Construct the policy registered under ``name`` with ``options``."""
-    return get_policy(name)(**options)
+    """Construct the policy named by ``name`` (see :func:`get_policy`) with ``options``.
+
+    For a policy named by path, ``name`` is kept on the instance as
+    :attr:`~Policy.source` and recorded in the run's ``meta["policy_source"]``.
+    """
+    policy = get_policy(name)(**options)
+    if is_policy_path(name):
+        policy.source = name
+    return policy
 
 
 def available_policies() -> list[str]:

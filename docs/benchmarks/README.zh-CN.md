@@ -19,9 +19,9 @@
 | `reach` | 玩具 | 无依赖的测试用玩具套件 | 无 | 无 | [reach.zh-CN.md](reach.zh-CN.md) |
 | `metaworld` | 单臂 | Meta-World MT50（Sawyer，50 个任务，4 个难度档） | starVLA 的 MT50 评测：种子 4042，10 次试验，400 步 | `metaworld` | [metaworld.zh-CN.md](metaworld.zh-CN.md) |
 | `libero` | 单臂 | LIBERO spatial / object / goal / 10 / 90（Franka，robosuite 1.4） | openpi 的 LIBERO 客户端：50 次试验，环境种子 7，按子套件设步数预算 | `libero` | [libero.zh-CN.md](libero.zh-CN.md) |
-| `libero_plus` | 单臂 | LIBERO-Plus，4 个套件约 1 万个扰动变体（经 `vla_eval`） | vla-eval 在 `b04a26b` 的 `libero_plus/all.yaml`：每个变体 1 次试验，按子套件设步数预算 | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
-| `libero_pro` | 单臂 | LIBERO-PRO，物体替换 / OOD 套件，10 个任务 x 50（经 `vla_eval`） | vla-eval 在 `b04a26b` 的 `libero_pro/eval.yaml`：50 次试验，按子套件设步数预算 | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
-| `libero_mem` | 单臂 | LIBERO-Mem，10 个依赖记忆的任务 x 50（经 `vla_eval`） | vla-eval 在 `b04a26b` 的 `libero_mem/eval.yaml`：50 次试验，1000 步 | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
+| `libero_plus` | 单臂 | LIBERO-Plus，4 个套件沿 7 个维度的 10,030 个扰动变体（Franka，robosuite 1.4） | LIBERO-Plus 的 README（LIBERO 的评测，每个变体 1 次试验），同 vla-eval 在 `b04a26b` 的 `libero_plus/all.yaml`：环境种子 7，按子套件设步数预算 | `libero_plus` | [libero_plus.zh-CN.md](libero_plus.zh-CN.md) |
+| `libero_pro` | 单臂 | LIBERO-PRO：4 个 LIBERO 套件的物体、位置、指令、任务扰动，以及 9 个加入额外物体的套件；每个 10 个任务（原生；也可经 `vla_eval -o suite=libero_pro`） | LIBERO-PRO 的 openvla-oft 评测：每个初始状态 1 次试验（50 或 10），环境种子 7，基础套件的步数预算 | `libero_pro` | [libero_pro.zh-CN.md](libero_pro.zh-CN.md) |
+| `libero_mem` | 单臂 | LIBERO-Mem，10 个依赖记忆的任务，分 4 个记忆维度（Franka，LIBERO-Mem 的 robosuite 1.4.1 分支） | LIBERO-Mem 在 `0eee0de` 的评测脚本：在 seen 或 unseen 初始状态上 20 次试验，按任务设步数预算，看最后是否成功，`tiered_success`。也可经 `vla_eval -o suite=libero_mem` 运行（vla-eval 的协议） | `libero_mem` | [libero_mem.zh-CN.md](libero_mem.zh-CN.md) |
 | `vla_arena` | 单臂 | VLA-Arena，170 个 Franka 任务（11 个子套件 x 3 个难度） | VLA-Arena 的评测器：10 次试验，300 / 600 步 | `vla_arena` | [vla_arena.zh-CN.md](vla_arena.zh-CN.md) |
 | `robotwin` | 双臂 | RoboTwin 2.0，50 个双臂任务，Easy / Hard（SAPIEN） | RoboTwin 在 `ea8b2112` 的评测：在专家能解的种子上跑 100 次试验 | `robotwin` | [robotwin.zh-CN.md](robotwin.zh-CN.md) |
 | `domino` | 双臂 | DOMINO，基于 RoboTwin 2.0 的 35 个动态物体任务 | DOMINO 在 `9c94f2d3` 的固定 episode 评测 | `robotwin` | [robotwin.zh-CN.md](robotwin.zh-CN.md#domino) |
@@ -33,7 +33,10 @@
 | `egobench` | 人形 | EgoBench，12 个任务（Unitree H1 + Inspire 手，Isaac Lab 1.2） | EgoVLA 的评测 | 无（Isaac Sim） | [egobench.zh-CN.md](egobench.zh-CN.md) |
 | `bigym` | 人形 | BiGym 2.0，20 个移动操作任务（Unitree G1 + Dex1，GR00T-WBC 下半身，MuJoCo 3.8） | BiGym 2.0 在 `db8c137` 冻结的评测协议：种子 620000 起 100 次试验，按任务的步数预算，`fell` 指标 | 无（BiGym 自己的环境） | [bigym.zh-CN.md](bigym.zh-CN.md) |
 | `locomanilab` | 人形 | LocoManiLab，234 个移动操作任务（Unitree G1，SONIC / HEFT / AMO WBC，robosuite，MuJoCo 3.3） | LocoManiLab 在 `306d62d` 的自带评测：每个任务用自己的试次和步数预算，`genuine` 指标 | 无（LocoManiLab 自己的环境） | [locomanilab.zh-CN.md](locomanilab.zh-CN.md) |
+| `locoman` | 人形 | LocoMan，6 类共 36 个全身移动操作任务（Unitree G1 + Dex3，SONIC v1.1，MuJoCo 3.2） | LocoMan 在 `1ccfdde` 的同步 MuJoCo 评测：每个任务 20 个固定场景，任务自己的时限，按顺序的子任务 `progress` 指标 | `locoman` | [locoman.zh-CN.md](locoman.zh-CN.md) |
+| `humanoiddojo` | 人形 | HumanoidDojo Main，4 个场景共 40 个移动操作任务（Unitree G1 + Dex3，GEAR-SONIC，MuJoCo 3.3 物理，Isaac Sim 5.1 渲染） | HumanoidDojo 在 `93aa863` 的 Main 评测：每个任务 20 个固定初始状态，50 Hz 下 9000 步，上游的结局规则，阶段分 `ps` 指标 | 无（用上游的环境） | [humanoiddojo.zh-CN.md](humanoiddojo.zh-CN.md) |
 | `robocasa365` | 移动操作臂 | RoboCasa365 target50，50 个移动操作厨房任务（PandaOmron，robosuite 1.5） | RoboCasa365 的 openpi 评测，固定在 `e1e5355`：50 次试验，各任务自带 horizon | `robocasa365` | [robocasa365.zh-CN.md](robocasa365.zh-CN.md) |
+| `behavior` | 移动操作臂 | BEHAVIOR Challenge 2026，完整房屋场景中的 100 个家务活动（B100）（Galaxea R1Pro，OmniGibson，Isaac Sim 5.1） | 挑战赛在 `fe66cc745` 的 `BatchedEvaluator`：public-test 实例 0-9，各一次 rollout，人类示范长度 1.5 倍的步数预算，`q_score` 部分成功 | 无（Isaac Sim） | [behavior.zh-CN.md](behavior.zh-CN.md) |
 | `vln_ce` | 导航 | VLN-CE R2R / RxR 导航（habitat-sim 0.1.7） | VLN-CE 在 `729d141` 的评测：500 步，3 m 内算成功 | `vln_ce` | [vln_ce.zh-CN.md](vln_ce.zh-CN.md) |
 | `vla_eval` | 单臂、移动操作臂 | vla-evaluation-harness 的仿真器：SimplerEnv、LIBERO 系列、RoboCasa v0.2（PandaOmron）、CALVIN | vla-eval 自己在 `b04a26b` 的 `StepBenchmark` | `vla_eval` | [vla_eval.zh-CN.md](vla_eval.zh-CN.md) |
 
@@ -44,7 +47,77 @@ SimplerEnv 外，都已在真实仿真器中用 `idle` policy 通过冒烟测试
 ## 安装套件
 
 各仿真器的 SDK 互相冲突：LIBERO 需要 robosuite 1.4，RoboCasa 需要 robosuite 1.5 的一个 fork，其他的各自固定 Python
-版本。所以每个仿真器套件是一个以套件命名的 extra，和 hiRobot、hiBench 一起装进它自己的环境：
+版本。所以每个仿真器套件都在自己的环境里运行，环境里装着 hiRobot 和 hiBench。
+
+### 用 `hibench setup`
+
+推荐用 `hibench setup <suite>`。它会检查机器（GPU 和驱动、EGL / OSMesa / Vulkan、磁盘空间），建套件的 conda 环境，
+把 hiRobot 和 hiBench 装进去，下载资源，最后跑一个很短的 `idle` 回合。需要先有 conda 和 git。在 hiBench 仓库目录下，
+用任意一个装了 hiBench 的环境运行：
+
+```bash
+hibench setup libero            # 检查、确认、建环境、下资源、冒烟
+conda activate ~/.cache/hibench/conda/libero
+hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
+```
+
+`hibench setup` 能从头装完的套件：`metaworld`、`libero`、`libero_plus`、`libero_pro`、`libero_mem`、`vla_arena`、
+`adroit`、`robocasa`、`robocasa365`、`bigym`。`handson`、`robodojo`、`behavior`、`robotwin`、`vln_ce`
+（要 Isaac Sim、编译 CuRobo 或者从源码编 habitat-sim）只做检查：先按套件页面建好环境，
+再用 `hibench setup <suite> --check --name <env>` 看还缺什么。
+
+安装之前，`setup` 先列出要执行的命令，问你要不要执行；加 `--yes`（`-y`）就不问。stdin 不是终端（脚本、CI）
+又没加 `--yes` 时，只检查，和 `--check` 一样。
+
+常用参数：
+
+- `--check` 只检查：报告缺什么，不做任何改动。加 `--smoke` 同时跑 `idle` 回合。
+- `--yes` / `-y` 不问，直接安装。
+- `--json` 以 JSON 输出报告（格式见下）。
+- `--no-smoke` 跳过 `setup` 最后的 `idle` 回合。
+- `--dry-run` 只打印每一步，不执行，并显示资源的大小。
+- `--prefix` 或 `--name` 指定 conda 环境。指向你自己建的环境时，`setup` 只检查它。
+- `--home` 指定安装根目录。
+- `--hirobot "-e ../hiRobot"` 从本地检出装 hiRobot，默认装固定的发布版本。
+- `--all` 处理所有有 manifest 的套件。
+
+`setup` 不会执行 sudo。缺系统库时，它打印安装命令。它也不会替你同意使用条款：需要你自己同意条款的数据集
+（BEHAVIOR-1K、Matterport3D）是要你自己做的步骤，`setup` 会打印出该怎么做。
+
+退出码和 `hirobot setup` 一样：0 表示所有套件都可以跑，1 表示有必需的东西缺失或失败（包括只剩要你做的步骤），
+2 表示参数错（套件名不对、`--prefix` 和 `--name` 一起给）。`hibench install` 和 `hibench fetch` 也用这套退出码。
+
+`--json` 的报告格式和 `hirobot setup`、`hiwbc.setup` 相同（`"schema": 1`）：顶层有 `tool`、`mode`（`apply`、`check`
+或 `dry_run`）、`ready` 和 `targets`，每个套件一项。每个 target 有 `target`（套件名）、`kind`（`"suite"`）、`ready`
+和 `items`。每个 item 有 `kind`（`system`、`env`、`model`、`data` 或 `smoke`）、`name`、`required` 和 `status`。
+`status` 取 `ok`、`missing`、`installed` / `downloaded`（本次装上的）、`failed`、`blocked`（没去试，`blocked_by`
+写着在等什么）、`external`、`unknown`（查不出来，不算缺）之一。可选字段：`how`（修法）、`error`（失败原因）、
+`auto`（`setup` 能自己补上）、`reason`。hiBench 在每个 target 里多给 `path` 和 `activate`，顶层多给 `home` 和
+`system`（整台机器的情况）。
+
+每个套件的 manifest（`src/hibench/benchmarks/<suite>/install.toml`）列出了安装步骤：
+
+- Python 版本；
+- 先装的 pip 包（例如 CPU 版 torch）；
+- 上游仓库，每个固定在一个 40 位的提交上；
+- hiBench 的 extra；
+- 要写的配置文件（LIBERO 的 `config.yaml`）；
+- 资源下载；
+- 环境变量，写进 conda 环境（`MUJOCO_GL=egl`）；
+- 系统需求（`[system]`）和冒烟运行（`[smoke]`）。
+
+所有东西都放在 `$HIBENCH_HOME` 下（默认 `~/.cache/hibench`）：
+
+- `src/<name>`：上游仓库的检出；
+- `conda/<suite>`：环境；
+- `config/<suite>`：生成的配置文件。
+
+已经完成的步骤会跳过，所以重复运行是安全的，几秒钟就结束。原来的命令还能用：`hibench install` 建环境，
+但不做系统检查和冒烟；`hibench fetch <suite>` 只重跑资源下载；`hibench status` 列出装了什么。
+
+### 手动安装
+
+其余套件，以及想自己建环境的用户，用套件的 extra，再加上套件页面列出的步骤：
 
 ```bash
 python<version from its page> -m venv .venv-<suite>   # 或一个 conda 环境

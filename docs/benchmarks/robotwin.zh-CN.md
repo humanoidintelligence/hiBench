@@ -111,6 +111,9 @@ DOMINO_ROOT=/path/to/DOMINO hibench run domino --policy idle --tasks 0 -o max_st
 
 ## 环境
 
+`hibench setup` 不会建这个环境。按下面的步骤手动搭建，之后
+`hibench setup robotwin --check --name <env>` 会报告缺什么（见[安装套件](README.zh-CN.md#安装套件)）。
+
 RoboTwin 和 DOMINO 共用一个环境：Python 3.10，SAPIEN 3.0.0b1，加上 `robotwin` extra 中固定的版本。
 
 1. 克隆 commit `ea8b21121ebb3cd201ff5b3fe361944ac94eda3f` 的 [RoboTwin](https://github.com/RoboTwin-Platform/RoboTwin)，

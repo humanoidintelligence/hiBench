@@ -128,6 +128,10 @@ The same for both benchmarks.
 
 ## Environment
 
+`hibench setup` does not build this environment. Build it by hand as below;
+then `hibench setup robotwin --check --name <env>` reports what is missing (see
+[Install a suite](README.md#install-a-suite)).
+
 RoboTwin and DOMINO share one environment: Python 3.10, SAPIEN 3.0.0b1, with the
 pins of the `robotwin` extra.
 

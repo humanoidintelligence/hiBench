@@ -53,6 +53,9 @@ habitat-lab。
 
 ## 环境
 
+`hibench setup` 不会建这个环境。按下面的步骤手动搭建，之后
+`hibench setup vln_ce --check --name <env>` 会报告缺什么（见[安装套件](README.zh-CN.md#安装套件)）。
+
 habitat-sim 0.1.7 不在 PyPI 上，也没有 Python 3.9 及以上的 conda 构建。在单独的环境中（用 Python 3.10 测试过）：
 
 1. 从源码构建 `v0.1.7` 的 habitat-sim（`python setup.py install --headless`），numpy 低于 2。

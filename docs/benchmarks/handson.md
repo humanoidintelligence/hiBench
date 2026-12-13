@@ -90,6 +90,10 @@ Scores from this driver are therefore not leaderboard submissions.
 
 ## Environment
 
+`hibench setup` does not build this environment. Build it by hand as below;
+then `hibench setup handson --check --name <env>` reports what is missing (see
+[Install a suite](README.md#install-a-suite)).
+
 Python 3.11 with Isaac Sim 5.1.0.0 and Isaac Lab v2.3.2, in its own environment.
 pip cannot resolve these from hiBench, so there is no extra. Build the
 environment like this:

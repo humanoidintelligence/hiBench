@@ -1,0 +1,37 @@
+# Install manifest for the bigym suite (`hibench setup bigym`); see
+# docs/benchmarks/bigym.md#environment. BiGym 2.0 is not on PyPI, so it has no extra.
+# Python 3.12, what official results use (BiGym2 docs/determinism.md). Its dependencies
+# are installed from requirements.txt next to this file, exported from BiGym2's uv.lock
+# at the pinned commit (MuJoCo 3.8.1, onnxruntime 1.28.0), so no uv is needed. The
+# GR00T-WBC ONNX pair ships inside the repo (bigym/loco/assets); no separate download.
+suite = "bigym"
+python = "3.12"
+note = "about 0.5 GB of wheels; the WBC weights ship in the BiGym repository"
+check = "{python} -c 'import mujoco, onnxruntime; from bigym.loco import make'"
+
+# Build steps run after the source (--no-deps) and hiBench (no extra) are in; this then
+# installs the uv.lock pins. find_spec finds the file without importing hibench.
+[[build]]
+name = "uv-lock-pins"
+run = """{python} -c 'import os, subprocess, sys; from importlib.util import find_spec; \
+r = os.path.join(os.path.dirname(find_spec("hibench").origin), "benchmarks", "bigym", "requirements.txt"); \
+sys.exit(subprocess.call([sys.executable, "-m", "pip", "install", "-r", r]))'"""
+check = "{python} -c 'import mujoco, onnxruntime, sys; sys.exit(0 if mujoco.__version__ == \"3.8.1\" and onnxruntime.__version__ == \"1.28.0\" else 1)'"
+
+[[sources]]
+name = "BiGym2"
+url = "https://github.com/swirl-uk/BiGym2.git"
+commit = "db8c13793519c5777a5b4763f444378518a90cd7"
+install = "editable"
+pip_args = ["--no-deps"]
+license = "Apache-2.0"
+
+[system]
+gl = "egl"
+disk_gb = 4
+
+[smoke]
+max_steps = 20
+
+[env]
+MUJOCO_GL = "egl"

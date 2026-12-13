@@ -60,6 +60,9 @@ ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
 
 ## 环境
 
+`hibench setup` 不会建这个环境。按下面的步骤手动搭建，之后
+`hibench setup robodojo --check --name <env>` 会报告缺什么（见[安装套件](README.zh-CN.md#安装套件)）。
+
 Python 3.11，Isaac Sim 5.1，CUDA 12.8 版 torch，以及 RoboDojo 自己的 Isaac Lab 和 cuRobo 分支。Isaac Sim 需要
 RTX GPU。
 

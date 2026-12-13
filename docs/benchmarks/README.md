@@ -21,9 +21,9 @@ and how its protocol is enforced are in the [API reference](../api.md#benchmark)
 | `reach` | Toy | Dependency-free toy suite for tests | none | none | [reach.md](reach.md) |
 | `metaworld` | Single arm | Meta-World MT50 (Sawyer, 50 tasks, 4 difficulty buckets) | starVLA's MT50 eval: seed 4042, 10 trials, 400 steps | `metaworld` | [metaworld.md](metaworld.md) |
 | `libero` | Single arm | LIBERO spatial / object / goal / 10 / 90 (Franka, robosuite 1.4) | openpi's LIBERO client: 50 trials, env seed 7, per-suite step budget | `libero` | [libero.md](libero.md) |
-| `libero_plus` | Single arm | LIBERO-Plus, ~10k perturbation variants of 4 suites (via `vla_eval`) | vla-eval's `libero_plus/all.yaml` at `b04a26b`: 1 trial per variant, per-split step budget | `vla_eval` | [vla_eval.md](vla_eval.md) |
-| `libero_pro` | Single arm | LIBERO-PRO, object-replacement / OOD suites, 10 tasks x 50 (via `vla_eval`) | vla-eval's `libero_pro/eval.yaml` at `b04a26b`: 50 trials, per-split step budget | `vla_eval` | [vla_eval.md](vla_eval.md) |
-| `libero_mem` | Single arm | LIBERO-Mem, 10 memory-dependent tasks x 50 (via `vla_eval`) | vla-eval's `libero_mem/eval.yaml` at `b04a26b`: 50 trials, 1000 steps | `vla_eval` | [vla_eval.md](vla_eval.md) |
+| `libero_plus` | Single arm | LIBERO-Plus, 10,030 perturbation variants of 4 suites along 7 axes (Franka, robosuite 1.4) | LIBERO-Plus's README (LIBERO's eval, 1 trial per variant), as vla-eval's `libero_plus/all.yaml` at `b04a26b`: env seed 7, per-suite step budget | `libero_plus` | [libero_plus.md](libero_plus.md) |
+| `libero_pro` | Single arm | LIBERO-PRO: object, position, instruction and task perturbations of the 4 LIBERO suites, plus 9 extra-object suites; 10 tasks each (native; also via `vla_eval -o suite=libero_pro`) | LIBERO-PRO's openvla-oft eval: one trial per init state (50, or 10), env seed 7, base suite's step budget | `libero_pro` | [libero_pro.md](libero_pro.md) |
+| `libero_mem` | Single arm | LIBERO-Mem, 10 memory-dependent tasks in 4 memory dimensions (Franka, LIBERO-Mem's robosuite 1.4.1 fork) | LIBERO-Mem's eval at `0eee0de`: 20 trials on seen or unseen init states, per-task step budget, success at the end, `tiered_success`. Also via `vla_eval -o suite=libero_mem` (vla-eval's protocol) | `libero_mem` | [libero_mem.md](libero_mem.md) |
 | `vla_arena` | Single arm | VLA-Arena, 170 Franka tasks (11 suites x 3 levels) | VLA-Arena's evaluators: 10 trials, 300 / 600 steps | `vla_arena` | [vla_arena.md](vla_arena.md) |
 | `robotwin` | Dual arm | RoboTwin 2.0, 50 dual-arm tasks, Easy / Hard (SAPIEN) | RoboTwin's eval at `ea8b2112`: 100 trials on expert-solved seeds | `robotwin` | [robotwin.md](robotwin.md) |
 | `domino` | Dual arm | DOMINO, 35 dynamic-object tasks on RoboTwin 2.0 | DOMINO's fixed-episode eval at `9c94f2d3` | `robotwin` | [robotwin.md](robotwin.md#domino) |
@@ -35,7 +35,10 @@ and how its protocol is enforced are in the [API reference](../api.md#benchmark)
 | `egobench` | Humanoid | EgoBench, 12 tasks (Unitree H1 + Inspire hands, Isaac Lab 1.2) | EgoVLA's eval | none (Isaac Sim) | [egobench.md](egobench.md) |
 | `bigym` | Humanoid | BiGym 2.0, 20 loco-manipulation tasks (Unitree G1 + Dex1, GR00T-WBC lower body, MuJoCo 3.8) | BiGym 2.0's frozen eval protocol at `db8c137`: 100 trials on seeds 620000+, per-task step budget, `fell` metric | none (BiGym's env) | [bigym.md](bigym.md) |
 | `locomanilab` | Humanoid | LocoManiLab, 234 loco-manipulation tasks (Unitree G1, SONIC / HEFT / AMO WBC, robosuite on MuJoCo 3.3) | LocoManiLab's own eval at `306d62d`: each task's own trials and step budget, `genuine` metric | none (LocoManiLab's env) | [locomanilab.md](locomanilab.md) |
+| `locoman` | Humanoid | LocoMan, 36 whole-body loco-manipulation tasks in 6 categories (Unitree G1 + Dex3, SONIC v1.1, MuJoCo 3.2) | LocoMan's synchronous MuJoCo eval at `1ccfdde`: 20 fixed scenes per task, per-task deadline, ordered-subtask `progress` metric | `locoman` | [locoman.md](locoman.md) |
+| `humanoiddojo` | Humanoid | HumanoidDojo Main, 40 loco-manipulation tasks in 4 scenes (Unitree G1 + Dex3, GEAR-SONIC, MuJoCo 3.3 physics, Isaac Sim 5.1 render) | HumanoidDojo's Main eval at `93aa863`: 20 fixed initial states per task, 9000 steps at 50 Hz, upstream's outcome rules, phase-score `ps` metric | none (upstream's environment) | [humanoiddojo.md](humanoiddojo.md) |
 | `robocasa365` | Mobile manipulator | RoboCasa365 target50, 50 mobile-manipulation kitchen tasks (PandaOmron, robosuite 1.5) | RoboCasa365's openpi eval at `e1e5355`: 50 trials, per-task horizon | `robocasa365` | [robocasa365.md](robocasa365.md) |
+| `behavior` | Mobile manipulator | BEHAVIOR Challenge 2026, 100 household activities (B100) in full house scenes (Galaxea R1Pro, OmniGibson on Isaac Sim 5.1) | The challenge's `BatchedEvaluator` at `fe66cc745`: public-test instances 0-9, one rollout each, 1.5x human-demo step budget, `q_score` partial success | none (Isaac Sim) | [behavior.md](behavior.md) |
 | `vln_ce` | Navigation | VLN-CE R2R / RxR navigation (habitat-sim 0.1.7) | VLN-CE at `729d141`: 500 steps, success within 3 m | `vln_ce` | [vln_ce.md](vln_ce.md) |
 | `vla_eval` | Single arm, mobile manipulator | vla-evaluation-harness simulators: SimplerEnv, LIBERO family, RoboCasa v0.2 (PandaOmron), CALVIN | vla-eval's own `StepBenchmark`s at `b04a26b` | `vla_eval` | [vla_eval.md](vla_eval.md) |
 
@@ -49,9 +52,99 @@ to compare against.
 ## Install a suite
 
 Simulator SDKs conflict with each other: LIBERO needs robosuite 1.4, RoboCasa a
-robosuite 1.5 fork, others pin their own Python. So each simulator suite is an
-extra named after the suite, installed into an environment of its own together
-with hiRobot and hiBench:
+robosuite 1.5 fork, others pin their own Python. So each simulator suite runs
+from an environment of its own, with hiRobot and hiBench installed in it.
+
+### With `hibench setup`
+
+`hibench setup <suite>` is the recommended way. It checks the machine (GPU and
+driver, EGL / OSMesa / Vulkan, free disk), builds the suite's conda environment,
+installs hiRobot and hiBench into it, fetches the assets, and ends with a short
+`idle` run. You need conda and git. From a hiBench checkout with hiBench
+installed in any environment:
+
+```bash
+hibench setup libero            # check, ask, build, fetch, smoke run
+conda activate ~/.cache/hibench/conda/libero
+hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
+```
+
+`hibench setup` builds these suites end to end: `metaworld`, `libero`,
+`libero_plus`, `libero_pro`, `libero_mem`, `vla_arena`, `adroit`, `robocasa`,
+`robocasa365` and `bigym`. For `handson`, `robodojo`, `behavior`, `robotwin` and
+`vln_ce` (Isaac Sim, compiled CuRobo, habitat-sim from source) it only checks:
+build the environment from the suite's page, then
+`hibench setup <suite> --check --name <env>` reports what is missing.
+
+Before it installs anything, `setup` lists the commands and asks. With `--yes`
+(`-y`) it does not ask. When stdin is not a terminal (a script, CI) and `--yes`
+is not given, it only checks, as `--check` does.
+
+Useful flags:
+
+- `--check` only looks: it reports what is missing and changes nothing. Add
+  `--smoke` to also run the `idle` episode.
+- `--yes` / `-y` installs without asking.
+- `--json` prints the report as JSON (see below).
+- `--no-smoke` skips the `idle` run at the end of `setup`.
+- `--dry-run` prints each step without running it, and shows asset sizes.
+- `--prefix` or `--name` picks the conda environment. Pointed at an environment
+  you built yourself, `setup` only checks it.
+- `--home` picks the install root.
+- `--hirobot "-e ../hiRobot"` installs hiRobot from a local checkout. The default
+  is its pinned release.
+- `--all` runs every suite that has a manifest.
+
+`setup` never runs sudo. When a system library is missing it prints the command
+to install it. It also never accepts terms of service for you: a dataset whose
+terms you have to accept (BEHAVIOR-1K, Matterport3D) is a step for you, and
+`setup` prints what to do.
+
+Exit codes, the same as `hirobot setup`: 0 every suite is ready, 1 something
+required is missing or failed (a step left for you included), 2 bad arguments
+(an unknown suite, `--prefix` with `--name`). `hibench install` and `hibench
+fetch` use the same codes.
+
+The `--json` report has the format `hirobot setup` and `hiwbc.setup` use
+(`"schema": 1`): `tool`, `mode` (`apply`, `check` or `dry_run`), `ready` and
+`targets`, one per suite. Each target has `target` (the suite), `kind`
+(`"suite"`), `ready` and `items`. Each item has `kind` (`system`, `env`,
+`model`, `data` or `smoke`), `name`, `required` and `status`, one of `ok`,
+`missing`, `installed` / `downloaded` (done by this run), `failed`, `blocked`
+(not tried: `blocked_by` names what it waits for), `external` and `unknown`
+(could not tell; does not count as missing). Optional fields: `how` (the fix),
+`error` (why it failed), `auto` (`setup` can do it itself), `reason`. hiBench
+adds `path` and `activate` to each target and `home` and `system` (the machine
+as a whole) at the top.
+
+Each suite's manifest (`src/hibench/benchmarks/<suite>/install.toml`) lists the
+steps:
+
+- the Python version;
+- pip packages to install first (for example CPU torch);
+- upstream repositories, each at a 40-character commit;
+- the hiBench extra;
+- config files to write (LIBERO's `config.yaml`);
+- asset downloads;
+- environment variables, set in the conda env (`MUJOCO_GL=egl`);
+- system needs (`[system]`) and the smoke run (`[smoke]`).
+
+Everything goes under `$HIBENCH_HOME` (default `~/.cache/hibench`):
+
+- `src/<name>`: upstream checkouts;
+- `conda/<suite>`: the environment;
+- `config/<suite>`: generated configs.
+
+Every step is skipped when it is already done, so running the command again is
+safe and finishes in seconds. The older commands remain: `hibench install`
+builds the environment without the system check or smoke run,
+`hibench fetch <suite>` reruns only the asset downloads, and `hibench status`
+lists what is installed.
+
+### By hand
+
+The other suites, and anyone who prefers to build the environment by hand, use
+the suite's extra plus the steps on the suite's page:
 
 ```bash
 python<version from its page> -m venv .venv-<suite>   # or a conda env

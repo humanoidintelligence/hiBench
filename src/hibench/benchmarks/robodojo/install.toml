@@ -1,0 +1,28 @@
+# Check-only manifest for the robodojo suite: hiBench does not build this environment
+# (Isaac Sim 5.1, RoboDojo's own Isaac Lab and cuRobo forks, cuRobo compiled, about
+# 41 GB of assets for all tasks). Build it by following
+# docs/benchmarks/robodojo.md#environment and set ROBODOJO_ROOT to the checkout, then
+# `hibench setup robodojo --check --name <env>` reports what is missing.
+suite = "robodojo"
+python = "3.11"
+auto = false
+docs = "docs/benchmarks/robodojo.md#environment"
+check = "{python} -c 'import isaacsim, isaaclab, curobo'"
+
+[[manual]]
+name = "robodojo-root"
+check = "test -d \"$ROBODOJO_ROOT/Assets\""
+instructions = "export ROBODOJO_ROOT=<the RoboDojo checkout, with its Assets/ downloaded>; see docs/benchmarks/robodojo.md#environment"
+
+[system]
+gpu = true
+vulkan = true
+disk_gb = 80
+
+# Isaac Sim takes minutes to start the first time (shader cache).
+[smoke]
+max_steps = 20
+timeout = 1800
+
+[env]
+OMNI_KIT_ACCEPT_EULA = "YES"

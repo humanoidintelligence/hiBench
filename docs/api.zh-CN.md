@@ -31,7 +31,7 @@ hiBench 依赖 [hiRobot](https://github.com/humanoidintelligence/hiRobot)。下�
 |---|---|---|---|
 | `Benchmark` | 抽象类 | `hibench.benchmark` | 一个套件：评测协议加上世界，见 [Benchmark](#benchmark) |
 | `Policy` | 类 | `hibench.policy` | 被评测的系统，见 [Policy](#policy) |
-| `IdlePolicy` | 类 | `hibench.policies` | 内置的 `idle` policy |
+| `IdlePolicy` | 类 | `hibench.policy` | 内置的 `idle` policy |
 | `Evaluator` | 类（`hirobot.Layer`） | `hibench.evaluator` | 交给 policy 的机器人，见 [Evaluator](#evaluator) |
 | `EpisodeOver`, `ProtocolError` | 异常（`RuntimeError`） | `hibench.evaluator` | episode 结束后又发命令；违反评测协议 |
 | `Task`, `Episode`, `SelfReport` | dataclass | `hibench.types` | 套件列出的内容、告诉 policy 的内容、policy 自己声称的内容 |
@@ -99,7 +99,10 @@ print(result.summary()["macro_success_rate"])                              # 1.0
 ### `SelfReport`
 
 policy 对自己这个 episode 的声明（例如 agent 的 `finish` 调用）：`success: bool | None = None`，
-`summary: str = ""`。记录在该 episode 的 `self_success` / `self_summary` 中，与判定结果并列；从不计分。
+`summary: str = ""`，以及 `metrics: dict[str, Any] = {}`，即 policy 对自己的计量，例如 agent 的 LLM 调用次数、
+token、延迟或成本。记录在该 episode 的 `self_success` / `self_summary` / `self_metrics` 中，与判定结果并列；
+从不计分。`metrics` 必须是 JSON：键是字符串，值是数字、字符串、布尔值、`null`、列表或嵌套的 dict。JSON
+装不下的值（对象、NaN）存成它的 `str()` 并给出警告，保证结果文件照样能写出。
 
 ## Benchmark
 
@@ -187,10 +190,15 @@ runner 调用 `begin(episode, last)`、`finish() -> ended` 和 `close()`；polic
 `Policy(act=None, **options)` 是被评测的系统：在一个 episode 中决定机器人做什么的任何东西，从脚本控制器到
 VLA 模型或 LLM agent。`options` 来自 `hibench run -p key=value` 或调用方，作为这次运行身份的一部分被记录，
 所以 policy 必须把能标识其模型的东西（checkpoint 路径或哈希）作为选项接收：选项相同的两次运行算作同一次运行。
+`location_options`（默认 `("endpoint",)`）里的选项说的是系统在哪里运行，不是哪个系统；它们记在
+`meta["policy_location"]`，不算进身份，所以连同一个模型不同服务的 worker 能合并。
 
 | 成员 | 类别 | 含义 |
 |---|---|---|
-| `name` | 类属性 | 注册名，由 `register_policy` 设置 |
+| `name` | 类属性 | 运行身份里的名字：由 `register_policy` 设置，或由按路径加载的类自己设置；为空时用类名 |
+| `source` | 属性 | `make_policy` 按路径加载时的 `file.py:Class` / `module:Class`，否则为 `None`；记在 `meta["policy_source"]`，不算进身份 |
+| `location_options` | 类属性 | 不算进运行身份的选项名；默认 `("endpoint",)` |
+| `identity_options`, `location` | 属性 | 去掉、以及只保留 `location_options` 之后的 `options` |
 | `setup()` | 方法 | 在第一个 episode 之前调用一次（连接模型服务器等） |
 | `act(observation, episode) -> Action` | 方法 | 针对一个观测的动作，由默认的 `rollout` 每步调用一次。默认：构造时传入的 `act`；没有时抛出 `NotImplementedError` |
 | `rollout(robot, episode) -> SelfReport \| None` | 方法 | 在 `robot` 上运行一个 episode，结束后返回：`robot.done` 变为真、policy 放弃，或某条命令抛出 `EpisodeOver`（runner 也会捕获它）。默认：下面的循环 |
@@ -239,12 +247,26 @@ mypolicy = "mypkg.policy:MyPolicy"
 | 函数 | 含义 |
 |---|---|
 | `register_benchmark(name)` / `register_policy(name)` | 类装饰器；设置 `cls.name`。名字已被占用时抛出 `ValueError`，类不是 `Benchmark` / `Policy` 时抛出 `TypeError` |
-| `get_benchmark(name)` / `get_policy(name)` | 返回类；找不到时抛出列出可用名字的 `KeyError` |
+| `get_benchmark(name)` / `get_policy(name)` | 返回类；找不到时抛出列出可用名字的 `KeyError`。`get_policy` 也接受路径写法（见下） |
 | `make_benchmark(name, **options)` / `make_policy(name, **options)` | 构造一个实例 |
 | `available_benchmarks()` / `available_policies()` | 排好序的名字，包括 entry point 提供的 |
 
 把重量级导入（仿真器、torch、模型客户端、agent SDK）放在 entry point 指向的模块之外，或放进函数内部，这样
 `hibench list` 保持快速，也能在没有它们时工作。
+
+policy 也可以按类所在的位置指定，不用注册（`get_policy`、`make_policy` 和 `hibench run --policy` 都接受）：
+
+- `path/to/file.py:ClassName` 按文件加载；最后一个 `:` 前面以 `.py` 结尾时算文件。相对路径从当前目录算，`~` 会展开。
+  只支持 POSIX 路径。
+- `pkg.module:ClassName` 按模块导入。
+
+`ClassName` 可以带点（`Outer.Inner`），必须是 `Policy` 的子类（否则抛出 `TypeError`；文件、模块或类不存在时抛出
+`FileNotFoundError`、`ModuleNotFoundError` 或 `AttributeError`）。一个文件只加载一次，模块名是
+`_hibench_policy_<解析后路径的哈希>`，不会遮住 `sys.path` 上同名的模块。这个类不注册：运行身份用它的 `name`，`name`
+为空时用类名，路径记在 `meta["policy_source"]`，所以同一个文件放在两个检出里还是同一次运行。名字找不到时，`KeyError`
+会提示路径写法。方法仓库把和 hiBench 的胶水做成这样一个脚本，放在核心包之外：hiVLA、hiAgent 的是各自仓库里的
+`examples/benchmark/hibench_policy.py`。这种文件 import 的 `hivla` 或 `hiagent` 没装时，`ModuleNotFoundError` 会说明 benchmark 的
+环境里要装哪个客户端（`hivla[client]`，或者 `hiagent` 加 `hirobot[mcp]`）。
 
 ## run_benchmark
 
@@ -287,7 +309,7 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | `sim_s` | `float \| None` | 从复位到结束的仿真秒数（`now()` 之差）；机器人不是 `simulated` 时为 `None` |
 | `wall_s` | `float` | 从复位到结束的墙钟秒数。它包括推理、渲染和调度，所以只在相同硬件上比较；`steps` 和 `sim_s` 可以跨机器比较 |
 | `reward` | `float` | 环境最后的 `reward` |
-| `self_success`, `self_summary` | `bool \| None`, `str` | policy 的 `SelfReport`；从不计分 |
+| `self_success`, `self_summary`, `self_metrics` | `bool \| None`, `str`, `dict[str, Any]` | policy 的 `SelfReport`；从不计分。`self_metrics` 出现之前写的结果，读进来时它是 `{}` |
 | `metrics` | `dict[str, float]` | 基准的 `episode_metrics` |
 
 ### `TaskResult`
@@ -329,11 +351,13 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | `schema_version` | 结果文件的布局版本（`1`） |
 | `spec` | 这次运行的身份，来自 `run_spec`：`benchmark`、`benchmark_version`、`options`、`policy`、`policy_options`、`trials`、`max_steps` |
 | `task_ids` | 这次运行覆盖的任务 |
+| `policy_location` | 给出的 policy `location_options`（如 `endpoint`）；不放进 `spec` |
+| `policy_source` | policy 按路径加载时的 `file.py:Class` / `module:Class`；只在按路径指定时有，不放进 `spec` |
 | `suite_task_ids`, `groups` | 整个套件的任务 id，以及每个 `report_groups` 键和标签值包含的任务 id；用于 `complete` |
 | `versions` | `hibench`、`hirobot`、`python` 和 `git`（hiBench checkout 的 commit，有本地修改时带 `-dirty`；已安装的包为 `null`） |
 | `host`, `started`, `finished` | 机器，ISO-8601 UTC 时间 |
 | `resumed_episodes` | `--resume` 时从日志中取回的 episode 数 |
-| `hosts`, `workers`, `wall_s`, `episodes_per_hour` | 合并之后才有；后两项需要 `--wall-s` |
+| `hosts`, `workers`, `policy_locations`, `wall_s`, `episodes_per_hour` | 合并之后才有；`policy_locations` / `policy_sources` 列出各个不同的 `policy_location` / `policy_source`；后两项需要 `--wall-s` |
 
 ## Episode 日志与续跑
 
@@ -386,13 +410,20 @@ hibench policies                               # registered policies
 hibench tasks BENCH [-o KEY=VALUE ...]         # a benchmark's tasks
 hibench run BENCH --policy NAME [options]      # evaluate
 hibench merge A.json B.json ... [--wall-s S] [--out OUT.json]
+hibench setup SUITE [--check] [--json] [-y]    # 系统检查、建环境、下数据、idle 冒烟
+hibench install SUITE [--dry-run] [--home H]   # 建套件的环境
+hibench fetch SUITE                            # 只下资源
+hibench status [SUITE ...]                     # 装了什么
 ```
+
+`setup`、`install`、`fetch`、`status` 读每个套件的 `install.toml`，选项和退出码见
+[安装套件](benchmarks/README.zh-CN.md#安装套件)。
 
 `hibench run` 的选项：
 
 | 选项 | 含义 |
 |---|---|
-| `--policy NAME` | 已注册的 policy（必填） |
+| `--policy NAME` | policy（必填）：注册名、`path/to/file.py:ClassName` 或 `pkg.module:ClassName`（见[注册表](#注册表和-entry-point)） |
 | `-o`, `--option KEY=VALUE` | 基准选项，可重复。值能按 JSON 解析时就按 JSON 解析（`trials=5` 是 int，`suite=libero_10` 是字符串） |
 | `-p`, `--policy-option KEY=VALUE` | policy 选项，可重复，解析方式相同 |
 | `--tasks IDS` | 任务 id 和范围，例如 `0-9` 或 `0,2,4`；默认全部 |

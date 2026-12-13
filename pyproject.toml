@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hibench"
-version = "0.0.1"
+version = "0.0.2"
 description = "A unified benchmark layer for evaluating robot policies."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -26,7 +26,7 @@ classifiers = [
 # plug-in (hibench.policies entry point), so nothing else is imported.
 dependencies = [
     "numpy>=1.21",
-    "hirobot>=0.0.9",
+    "hirobot>=0.0.16",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +45,88 @@ metaworld = ["metaworld==3.1.1", "mujoco==3.3.0", "gymnasium==1.4.0"]
 # Its init-state files need torch; the CPU build is enough
 # (`pip install torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu`).
 libero = [
+    "numpy==1.24.4",
+    "numba==0.58.1",
+    "scipy==1.10.1",
+    "mujoco==3.2.3",
+    "robosuite==1.4.0",
+    "bddl==1.0.1",
+    "torch>=2.1",
+    "gym>=0.21,<0.27",
+    "hydra-core",
+    "easydict",
+    "future",
+    "termcolor",
+    "matplotlib",
+    "h5py",
+    "pyyaml",
+    "Pillow",
+]
+# LIBERO-Mem ships its own forks of robosuite (1.4.1) and robomimic, which replace
+# PyPI's, so it gets its own environment (not the libero one). Pins follow
+# vla-evaluation-harness's Dockerfile.libero_mem at b04a26b (Python 3.11).
+# LIBERO-Mem is not on PyPI: clone https://github.com/libero-mem/libero-mem at
+# 0eee0defa4024e51511b6e15a79f30e9620209de, install opencv-python<4.12 first (later
+# releases need numpy 2), then `pip install --no-deps -e` its thirdparty/robomimic
+# and thirdparty/robosuite, then
+# `pip install --no-deps --config-settings editable_mode=compat -e <checkout>`.
+# Torch only reads the init-state files; the CPU build is enough.
+libero_mem = [
+    "numpy==1.24.4",
+    "numba==0.58.1",
+    "scipy==1.10.1",
+    "mujoco==3.2.3",
+    "bddl==1.0.1",
+    "torch>=2.1",
+    "gym>=0.21,<0.27",
+    "opencv-python<4.12",
+    "hydra-core",
+    "easydict",
+    "future",
+    "termcolor",
+    "matplotlib",
+    "h5py",
+    "pyyaml",
+    "Pillow",
+]
+# LIBERO-Plus: a fork of LIBERO that installs under the same `libero` package, so it
+# cannot share an environment with the `libero` extra; give it its own. Pins follow
+# vla-evaluation-harness docker/Dockerfile.libero_plus (Python 3.11, CPU torch 2.1.0).
+# The fork is not on PyPI: clone https://github.com/sylvestf/LIBERO-plus at commit
+# 4976dc30028e805ff8094b55501d532c48fec182, install it with
+# `pip install --no-deps --config-settings editable_mode=compat -e <checkout>`, and
+# unzip its assets (https://huggingface.co/datasets/Sylvest/LIBERO-plus, assets.zip,
+# 6.4 GB) into `<checkout>/libero/libero/assets`. `wand` needs ImageMagick
+# (libmagickwand); see docs/benchmarks/libero_plus.md.
+libero_plus = [
+    "numpy==1.24.4",
+    "numba==0.58.1",
+    "scipy==1.10.1",
+    "mujoco==3.2.3",
+    "robosuite==1.4.0",
+    "bddl==1.0.1",
+    "torch>=2.1",
+    "gym>=0.21,<0.27",
+    "hydra-core",
+    "easydict",
+    "future",
+    "termcolor",
+    "matplotlib",
+    "h5py",
+    "pyyaml",
+    "Pillow",
+    "opencv-python",
+    "scikit-image",
+    "wand",
+]
+# LIBERO-PRO (https://github.com/Zxy-MLlab/LIBERO-PRO) is a fork of LIBERO that
+# installs the same `libero` package, so it needs its own environment, apart from
+# the `libero` one. Same pins as `libero`. Clone it at commit
+# eafdb809426b13153aa1e4c42d6601844217dfec, install it with
+# `pip install --no-deps --config-settings editable_mode=compat -e <checkout>`, and copy the
+# lan / object / swap / task bddl and init files from the Hugging Face dataset
+# zhouxueyang/LIBERO-Pro into it (docs/benchmarks/libero_pro.md).
+libero_pro = [
     "numpy==1.24.4",
     "numba==0.58.1",
     "scipy==1.10.1",
@@ -160,6 +242,21 @@ robocasa = [
 # controllers) are built from the LocoManiLab checkout in their own environment;
 # docs/benchmarks/locomanilab.md has the steps.
 # Point -o root= or $LOCOMANILAB_ROOT at the checkout.
+# LocoMan (locoman): its evaluator client's pins (eval/requirements.txt at 1ccfdde),
+# Python 3.11, its own environment. The driver imports the evaluator from the LocoMan
+# checkout (-o root= / $LOCOMAN_ROOT) and reads the HF assets (-o assets=); see
+# docs/benchmarks/locoman.md.
+locoman = [
+    "mujoco==3.2.0",
+    "numpy==1.26.4",
+    "onnxruntime==1.18.1",
+    "scipy==1.15.3",
+    "PyYAML==6.0.3",
+    "PyOpenGL==3.1.7",
+]
+# HumanoidDojo (humanoiddojo) has no pip extra: the driver runs in HumanoidDojo's own
+# simulation environment and imports its installed XR1-741 runtime; the Isaac Sim 5.1
+# renderer runs in a second environment. docs/benchmarks/humanoiddojo.md has the steps.
 # RoboCasa365 (robocasa365): the v1 successor to RoboCasa v0.2, PandaOmron mobile
 # manipulation, Python 3.11, in its own environment (docs/benchmarks/robocasa365.md).
 # Install robosuite (master, declares 1.5.2) and robocasa (main, declares 1.0.1)
@@ -190,6 +287,9 @@ vla_eval = [
 [project.entry-points."hibench.benchmarks"]
 metaworld = "hibench.benchmarks.metaworld:MetaWorldBenchmark"
 libero = "hibench.benchmarks.libero:LiberoBenchmark"
+libero_mem = "hibench.benchmarks.libero_mem:LiberoMemBenchmark"
+libero_plus = "hibench.benchmarks.libero_plus:LiberoPlusBenchmark"
+libero_pro = "hibench.benchmarks.libero_pro:LiberoProBenchmark"
 vla_arena = "hibench.benchmarks.vla_arena:VlaArenaBenchmark"
 robotwin = "hibench.benchmarks.robotwin:RoboTwinBenchmark"
 domino = "hibench.benchmarks.robotwin.domino:DominoBenchmark"
@@ -201,9 +301,12 @@ simple = "hibench.benchmarks.simple:SimpleBenchmark"
 egobench = "hibench.benchmarks.egobench:EgoBenchBenchmark"
 bigym = "hibench.benchmarks.bigym:BiGymBenchmark"
 locomanilab = "hibench.benchmarks.locomanilab:LocoManiLabBenchmark"
+locoman = "hibench.benchmarks.locoman:LocoManBenchmark"
+humanoiddojo = "hibench.benchmarks.humanoiddojo:HumanoidDojoBenchmark"
 robocasa365 = "hibench.benchmarks.robocasa365:RoboCasa365Benchmark"
 vln_ce = "hibench.benchmarks.vln_ce:VlnCeBenchmark"
 vla_eval = "hibench.benchmarks.vla_eval:VlaEvalBenchmark"
+behavior = "hibench.benchmarks.behavior:BehaviorBenchmark"
 
 [project.scripts]
 hibench = "hibench.cli:main"
@@ -216,9 +319,14 @@ Repository = "https://github.com/humanoidintelligence/hiBench"
 where = ["src"]
 
 [tool.setuptools.package-data]
+# `hibench install <suite>` manifests.
+"*" = ["install.toml"]
 "hibench.benchmarks.handson" = ["tasks.json"]
+"hibench.benchmarks.libero_plus" = ["tasks.json.gz"]
+"hibench.benchmarks.behavior" = ["tasks.json"]
 "hibench.benchmarks.robocasa" = ["*.yaml"]
 "hibench.benchmarks.robotwin" = ["seeds/*.json.gz"]
+"hibench.benchmarks.bigym" = ["requirements.txt"]
 
 [tool.ruff]
 line-length = 100

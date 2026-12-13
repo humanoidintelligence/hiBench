@@ -1,0 +1,6 @@
+# sdist only. Package data (install.toml, tasks.json*, ...) comes from
+# [tool.setuptools.package-data] in pyproject.toml; tests/, README.md and LICENSE
+# are included by setuptools already. examples/ is not a package, so the wheel
+# leaves it out.
+graft examples
+global-exclude __pycache__ *.py[cod]

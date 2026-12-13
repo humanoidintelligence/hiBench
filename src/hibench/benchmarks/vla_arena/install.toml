@@ -1,0 +1,31 @@
+# Install manifest for the vla_arena suite (`hibench setup vla_arena`); see
+# docs/benchmarks/vla_arena.md#environment. VLA-Arena's PyPI wheel (1.0.0) lags the repo,
+# so the checkout at the pinned commit goes in editable with --no-deps (its own
+# requirements pull tensorflow, which the simulator does not need). The assets are in the
+# repository. Torch only reads init-state files; the CPU build is enough.
+suite = "vla_arena"
+python = "3.11"
+extra = "vla_arena"
+check = "{python} -c 'import torch, robosuite, vla_arena.vla_arena.envs'"
+
+[[pip]]
+name = "torch"
+args = ["torch", "--index-url", "https://download.pytorch.org/whl/cpu"]
+
+[[sources]]
+name = "VLA-Arena"
+url = "https://github.com/PKU-Alignment/VLA-Arena.git"
+commit = "babe582ebffc82b979b77964a7e56417d02f63a4"
+install = "editable"
+pip_args = ["--no-deps"]
+license = "Apache-2.0"
+
+[system]
+gl = "egl"
+disk_gb = 10
+
+[smoke]
+max_steps = 20
+
+[env]
+MUJOCO_GL = "egl"

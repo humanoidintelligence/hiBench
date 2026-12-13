@@ -54,6 +54,9 @@ relocate 可选），它是 mj_envs / D4RL 手部操作套件（Rajeswaran et al
 
 ## 环境
 
+`hibench setup adroit` 会建好这个环境、下载资源，最后跑一个很短的 `idle` 回合，
+见[安装套件](README.zh-CN.md#安装套件)。本节下面是手动搭建的步骤。
+
 它自己的环境，已用 Python 3.11 验证：
 
 ```bash

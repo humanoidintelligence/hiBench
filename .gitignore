@@ -17,6 +17,9 @@ venv/
 env/
 ENV/
 
+# MuJoCo's error log, written to the working directory
+MUJOCO_LOG.TXT
+
 # Testing / coverage
 .pytest_cache/
 .coverage
@@ -81,3 +84,10 @@ cache/
 
 # Agent memory (local notes mirrored from ~/.claude; not source)
 memory/
+
+# Docs site (Jekyll, docs/): local gems and build output
+docs/_site/
+docs/vendor/
+docs/.bundle/
+docs/.jekyll-cache/
+docs/.jekyll-metadata

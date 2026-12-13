@@ -61,6 +61,10 @@ must be separate processes.
 
 ## Environment
 
+`hibench setup robocasa` builds this environment, fetches its assets and runs a
+short `idle` episode; see [Install a suite](README.md#install-a-suite). The rest
+of this section is the setup by hand.
+
 Python 3.10, in its own environment. The pins of the `robocasa` extra are those
 of the tested environment:
 

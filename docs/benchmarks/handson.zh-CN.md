@@ -76,6 +76,9 @@ Kit 的 Vulkan 渲染器按物理 GPU 编号，不看 `CUDA_VISIBLE_DEVICES`。�
 
 ## 环境
 
+`hibench setup` 不会建这个环境。按下面的步骤手动搭建，之后
+`hibench setup handson --check --name <env>` 会报告缺什么（见[安装套件](README.zh-CN.md#安装套件)）。
+
 Python 3.11，Isaac Sim 5.1.0.0 和 Isaac Lab v2.3.2，单独一个环境。pip 无法从 hiBench
 解析这些依赖，所以没有 extra。环境这样搭：
 

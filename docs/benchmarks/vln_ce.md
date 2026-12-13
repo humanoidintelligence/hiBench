@@ -64,6 +64,10 @@ come from. It runs on habitat-sim alone; habitat-lab is not imported.
 
 ## Environment
 
+`hibench setup` does not build this environment. Build it by hand as below;
+then `hibench setup vln_ce --check --name <env>` reports what is missing (see
+[Install a suite](README.md#install-a-suite)).
+
 habitat-sim 0.1.7 is not on PyPI and has no conda build for Python 3.9 or later.
 In its own environment (tested with Python 3.10):
 

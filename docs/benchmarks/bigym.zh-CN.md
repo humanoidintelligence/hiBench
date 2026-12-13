@@ -67,6 +67,9 @@ BiGym 冻结的 GR00T-WBC 下半身（腿和腰）在环境内部运行，每个
 
 ## 环境
 
+`hibench setup bigym` 会建好这个环境、下载资源，最后跑一个很短的 `idle` 回合，
+见[安装套件](README.zh-CN.md#安装套件)。本节下面是手动搭建的步骤。
+
 BiGym 不在 PyPI 上，所以没有 extra。给它单独建一个 Python 3.12 的环境（官方结果用的版本）：
 
 ```bash

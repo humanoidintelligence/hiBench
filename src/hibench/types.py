@@ -67,10 +67,14 @@ class SelfReport:
     """What a policy claims about an episode (e.g. an agent's ``finish``).
 
     Recorded next to the evaluator's verdict and never used for scoring.
+    ``metrics`` is what the policy measured about itself (for example an
+    agent's LLM calls, tokens, latency or cost), as JSON values with string
+    keys; it goes into the episode's ``self_metrics``.
     """
 
     success: bool | None = None
     summary: str = ""
+    metrics: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -86,7 +90,9 @@ class EpisodeRecord:
     on a robot that is not ``simulated``) measure task efficiency and compare
     across machines. ``wall_s`` is system overhead (inference, rendering,
     scheduling) and compares only on the same hardware. ``metrics`` holds the
-    benchmark's own per-episode measurements (:meth:`Benchmark.metrics`).
+    benchmark's own per-episode measurements (:meth:`Benchmark.metrics`);
+    ``self_success``, ``self_summary`` and ``self_metrics`` are the policy's
+    :class:`SelfReport`, recorded and never scored.
     """
 
     task_id: int
@@ -100,6 +106,7 @@ class EpisodeRecord:
     error: str = ""
     self_success: bool | None = None
     self_summary: str = ""
+    self_metrics: dict[str, Any] = field(default_factory=dict)
     sim_s: float | None = None
     metrics: dict[str, float] = field(default_factory=dict)
 
@@ -328,7 +335,14 @@ class SuiteResult:
             else:
                 tasks[t.task_id] = TaskResult(t.task_id, t.name, t.instruction,
                                               t.episodes, t.successes)
-        meta = {k: v for k, v in parts[0].meta.items() if k not in ("host", "started", "finished")}
+        meta = {k: v for k, v in parts[0].meta.items()
+                if k not in ("host", "started", "finished", "policy_location", "policy_source")}
+        locations = [p.meta["policy_location"] for p in parts if p.meta.get("policy_location")]
+        if locations:
+            meta["policy_locations"] = [d for i, d in enumerate(locations) if d not in locations[:i]]
+        sources = [p.meta["policy_source"] for p in parts if p.meta.get("policy_source")]
+        if sources:
+            meta["policy_sources"] = [d for i, d in enumerate(sources) if d not in sources[:i]]
         meta["task_ids"] = sorted({i for p in parts for i in p.meta.get("task_ids", [])})
         meta["hosts"] = sorted({p.meta["host"] for p in parts if "host" in p.meta})
         started = [p.meta["started"] for p in parts if "started" in p.meta]

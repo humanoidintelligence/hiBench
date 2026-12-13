@@ -111,6 +111,26 @@ def test_embodiment_and_budget():
     assert MAX_STEPS["libero_10"] == 520
 
 
+@pytest.mark.parametrize("gripper, convention", [("openness", "0 to 1, 0 closed and 1 open"),
+                                                 ("raw", "-1 to 1, -1 open and +1 closed")])
+def test_cartesian_delta_units_reach_describe_robot(gripper, convention):
+    """The agent is told the delta is normalised and clipped, and in which units."""
+    from hirobot.mcp import McpSettings
+    from hirobot.mcp.tools import RobotTools
+
+    robot = LiberoRobot(gripper=gripper)
+    info = robot.embodiment.action_mode_info["cartesian_delta"]
+    assert info.range == (-1.0, 1.0) and info.clipped is True
+    assert "0.0126 m" in info.units and "rad" in info.units and "not metres" in info.units
+    assert "+z up" in info.frame
+    assert "clipped" in info.notes and convention in info.notes
+    assert "Every action must carry gripper['eef']" in info.notes
+    with RobotTools(robot, McpSettings(tools=("observe", "act"))) as tools:
+        described = tools.call("describe_robot").data
+    assert described["action_mode_info"]["cartesian_delta"]["range"] == [-1.0, 1.0]
+    assert described["action_mode_info"]["cartesian_delta"]["notes"] == info.notes
+
+
 def test_registered_as_hirobot_body():
     from hirobot.loading.registry import get_body
 

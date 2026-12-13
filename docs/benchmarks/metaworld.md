@@ -60,7 +60,8 @@ rate, as starVLA computes it.
 
 ## Environment
 
-Its own environment, verified with Python 3.11:
+Its own environment, verified with Python 3.11. `hibench install metaworld`
+builds it (see [Install a suite](README.md#install-a-suite)). By hand:
 
 ```bash
 pip install -e '.[metaworld]'     # metaworld 3.1.1, mujoco 3.3.0, gymnasium 1.4.0

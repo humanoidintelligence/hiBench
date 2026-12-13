@@ -54,7 +54,8 @@ starVLA 的算法一致。
 
 ## 环境
 
-使用单独的环境，已在 Python 3.11 上验证：
+使用单独的环境，已在 Python 3.11 上验证。可以用 `hibench install metaworld` 建（见[安装套件](README.zh-CN.md#安装套件)）。
+手动安装：
 
 ```bash
 pip install -e '.[metaworld]'     # metaworld 3.1.1, mujoco 3.3.0, gymnasium 1.4.0

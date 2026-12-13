@@ -11,13 +11,13 @@ reviewed quickly.
 ## Set up
 
 hiBench depends on [hiRobot](https://github.com/humanoidintelligence/hiRobot)
-0.0.9 or later. Install it first (an editable checkout works), then:
+0.0.16 or later. Install it first (an editable checkout works), then:
 
 ```bash
 git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
 pip install -e '.[dev]'          # a suite's extra ('.[libero]', ...) only in its own environment
 python -m pytest                 # run from the repo root; no simulator, GPU or network needed
-ruff check src tests             # line length 100, target py39
+ruff check src tests examples    # line length 100, target py39
 ```
 
 Every suite is tested against a fake simulator, so the full suite runs on any
@@ -32,7 +32,7 @@ needs a simulator skips without it (`pytest.mark.skipif`).
 | New benchmark suite | A package `src/hibench/benchmarks/<name>/` with the driver and the `Benchmark`, registered through the `hibench.benchmarks` entry point; an extra with pinned versions; tests against a fake environment; a page `docs/benchmarks/<name>.md` and its `<name>.zh-CN.md`; a row in the suite table of `docs/benchmarks/README.md` | `Evaluator`, `runner.py`, other suites |
 | Protocol change to a suite | The change, a bump of the benchmark's `version`, and the new source named in its docstring and page | Other suites |
 | Port checked against a published number | The run (checkpoint, task set, trials, result with its interval) in the suite page's "Status" | Code, unless the check found a protocol difference |
-| New policy | Its own package, registered through the `hibench.policies` entry point | hiBench core: it never imports a model client |
+| New policy | A file in its own repo, named by path (`--policy file.py:Class`; [template](examples/hibench_policy.py)), or a package that registers a name through the `hibench.policies` entry point | hiBench core: it never imports a model client |
 | Core (`types.py`, `benchmark.py`, `evaluator.py`, `policy.py`, `runner.py`, result and log formats) | Open an issue first. Every suite and every saved result depends on these | |
 
 [Add a benchmark](docs/benchmarks/README.md#add-a-benchmark) in the Benchmarks
@@ -62,7 +62,7 @@ page has the steps. In short:
 ## Pull requests
 
 - One topic per pull request. Keep refactors separate from behavior changes.
-- The tests pass and `ruff check src tests` is clean.
+- The tests pass and `ruff check src tests examples` is clean.
 - Update the docs your change makes wrong, in English and in the `.zh-CN.md`
   twin of each page: the suite table, `docs/api.md`,
   and the suite pages.

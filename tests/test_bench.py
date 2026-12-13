@@ -83,7 +83,7 @@ def test_goal_policy_solves_reach():
     assert result.success_rate == 1.0
     assert all(e.ended == "success" for e in result.episodes)
     assert [e.seed for e in result.episodes[:3]] == [0, 1, 2]
-    assert result.meta["spec"]["policy"] == ""
+    assert result.meta["spec"]["policy"] == "Policy"  # no name: the class name
 
 
 def test_idle_policy_fails_at_budget():
@@ -169,6 +169,58 @@ def test_self_report_recorded_not_scored():
     ep = result.episodes[0]
     assert ep.success is False and ep.self_success is True and ep.self_summary == "did it"
     assert ep.ended == "policy_returned"
+    assert ep.self_metrics == {}
+
+
+def test_self_metrics_recorded_and_round_trip(tmp_path):
+    from hibench.episodes import EpisodeLog, read_episodes
+
+    usage = {"llm_calls": 3, "input_tokens": 1200, "latency_s": [0.5, 1.25],
+             "tools": {"get_observation": 2, "send_actions": 1}, "cost": None}
+
+    class Agent(Policy):
+        def rollout(self, robot, ep):
+            return SelfReport(success=True, summary="ok", metrics=usage)
+
+    bench = make_benchmark("reach", trials=1)
+    result = run_benchmark(bench, Agent(), task_ids=[0])
+    (ep,) = result.episodes
+    assert ep.self_metrics == usage
+    assert ep.success is False  # claimed usage changes nothing about the verdict
+    assert result.metrics == {}  # nor the benchmark's own metrics
+
+    again = SuiteResult.from_dict(json.loads(json.dumps(result.to_dict())))
+    assert again.episodes[0].self_metrics == usage
+
+    path = str(tmp_path / "run.episodes.jsonl")
+    with EpisodeLog(path, result.meta) as log:
+        log(None, ep)
+    _, logged = read_episodes(path)
+    assert logged[0].self_metrics == usage
+
+
+def test_self_metrics_that_are_not_json_still_write(caplog):
+    class Odd(Policy):
+        def rollout(self, robot, ep):
+            return SelfReport(metrics={"t": (1, 2), "obj": object(), "nan": float("nan"),
+                                       "ok": 1.5})
+
+    with caplog.at_level("WARNING", logger="hibench.runner"):
+        result = run_benchmark(make_benchmark("reach", trials=1), Odd(), task_ids=[0])
+    m = result.episodes[0].self_metrics
+    assert m["t"] == [1, 2] and m["ok"] == 1.5 and m["nan"] == "nan"
+    assert m["obj"].startswith("<object object")
+    assert "not plain JSON" in caplog.text
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
+def test_results_without_self_metrics_still_load():
+    bench = make_benchmark("reach", trials=1)
+    data = run_benchmark(bench, IdlePolicy(), task_ids=[0]).to_dict()
+    for e in data["per_episode"]:
+        del e["self_metrics"]  # a result written before the field existed
+    loaded = SuiteResult.from_dict(data)
+    assert loaded.episodes[0].self_metrics == {}
 
 
 def test_real_robot_suite_uses_policy_robot_and_judge():
@@ -661,7 +713,8 @@ def test_cli(tmp_path, capsys):
 # ------------------------------------------------------------ gripper option
 
 
-@pytest.mark.parametrize("suite", ["libero", "vla_arena", "metaworld", "vla_eval"])
+@pytest.mark.parametrize("suite", ["libero", "vla_arena", "metaworld", "vla_eval",
+                                   "libero_plus"])
 def test_gripper_option_accepts_only_its_modes(suite):
     assert make_benchmark(suite, gripper="raw").gripper == "raw"
     assert make_benchmark(suite).gripper == "openness"
@@ -673,7 +726,7 @@ def test_gripper_option_accepts_only_its_modes(suite):
 # vln_ce needs its dataset to list tasks; tests/test_vln_ce.py checks its tags.
 @pytest.mark.parametrize("suite", ["reach", "libero", "vla_arena", "metaworld", "vla_eval",
                                    "robocasa", "adroit", "robotwin", "domino", "egobench",
-                                   "simple"])
+                                   "simple", "libero_plus"])
 def test_every_suite_tags_scale_and_interface(suite):
     modes = {m.value for m in ControlMode} | {"skill"}
     for t in make_benchmark(suite).tasks():

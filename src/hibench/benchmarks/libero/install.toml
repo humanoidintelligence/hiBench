@@ -1,0 +1,42 @@
+# Install manifest for the libero suite (`hibench install libero`); see
+# docs/benchmarks/libero.md#environment. LIBERO is not on PyPI and its setup.py packages
+# nothing, so the checkout goes in editable in compat mode (a .pth with the repo root),
+# with --no-deps: its requirements.txt pins Python 3.8 versions; the `libero` extra has
+# the 3.11 ones. Its init-state files need torch; the CPU build is enough.
+suite = "libero"
+python = "3.11"
+extra = "libero"
+check = "{python} -c 'import torch, robosuite, libero.libero.envs'"
+
+[[pip]]
+name = "torch"
+args = ["torch==2.1.0", "--index-url", "https://download.pytorch.org/whl/cpu"]
+
+[[sources]]
+name = "LIBERO"
+url = "https://github.com/Lifelong-Robot-Learning/LIBERO.git"
+commit = "8f1084e3132a39270c3a13ebe37270a43ece2a01"
+install = "editable-compat"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+# LIBERO asks for these paths interactively on first import when it has no config.
+[[files]]
+path = "config.yaml"
+content = """benchmark_root: {src:LIBERO}/libero/libero
+bddl_files: {src:LIBERO}/libero/libero/bddl_files
+init_states: {src:LIBERO}/libero/libero/init_files
+datasets: {src:LIBERO}/libero/datasets
+assets: {src:LIBERO}/libero/libero/assets
+"""
+
+[system]
+gl = "egl"
+disk_gb = 8
+
+[smoke]
+max_steps = 20
+
+[env]
+LIBERO_CONFIG_PATH = "{config}"
+MUJOCO_GL = "egl"

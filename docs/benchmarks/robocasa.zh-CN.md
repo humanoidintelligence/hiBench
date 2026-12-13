@@ -52,6 +52,9 @@ robosuite 自己的随机数生成器重置为 `default_rng(k)`，因为单靠 `
 
 ## 环境
 
+`hibench setup robocasa` 会建好这个环境、下载资源，最后跑一个很短的 `idle` 回合，
+见[安装套件](README.zh-CN.md#安装套件)。本节下面是手动搭建的步骤。
+
 Python 3.10，使用单独的环境。`robocasa` extra 中锁定的版本就是测试过的环境的版本：
 
 - robocasa（robocasa-gr1-tabletop-tasks），commit `4840e671`；

@@ -4,8 +4,9 @@
 
 基准：`vla_eval`。一个桥接层，把 [vla-evaluation-harness](https://github.com/allenai/vla-evaluation-harness)
 （AllenAI，Apache-2.0，固定在 `b04a26b`）的仿真器作为 hiRobot 驱动运行。它覆盖 hiBench 没有原生驱动的机械臂
-套件（SimplerEnv、LIBERO-plus、-Pro、-Mem、原版机械臂 RoboCasa、CALVIN），外加 vla-eval 自己的 LIBERO，用于与原生的
-[`libero`](libero.zh-CN.md) 基准逐 episode 对比。
+套件（SimplerEnv、LIBERO-Mem、原版机械臂 RoboCasa、CALVIN），外加 vla-eval 自己的 LIBERO、LIBERO-plus 和 LIBERO-Pro，
+用于与原生的 [`libero`](libero.zh-CN.md)、[`libero_plus`](libero_plus.zh-CN.md) 和 [`libero_pro`](libero_pro.zh-CN.md)
+基准逐 episode 对比。
 
 vla-eval 把每个仿真器包装成一个 `StepBenchmark`（`reset(task)`、`step(action)`、`make_obs`、`check_done`、
 `get_step_result`），它的调度器为每个动作向模型服务器请求一次。桥接层则改为在 policy 的线程上调用这些同步方法。

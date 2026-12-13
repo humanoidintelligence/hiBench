@@ -1,0 +1,26 @@
+# Check-only manifest for the vln_ce suite: hiBench does not build this environment
+# (habitat-sim 0.1.7 is not on PyPI and has no conda build for Python 3.9+, so it is
+# built from source). Build it by following docs/benchmarks/vln_ce.md#environment, then
+# `hibench setup vln_ce --check --name <env>` reports what is missing.
+#
+# The Matterport3D scenes need the MP3D license agreement; hiBench never signs it for
+# the user, so the data is a [[manual]] step.
+suite = "vln_ce"
+python = "3.10"
+extra = "vln_ce"
+auto = false
+docs = "docs/benchmarks/vln_ce.md#environment"
+check = "{python} -c 'import habitat_sim, fastdtw'"
+
+[[manual]]
+name = "data"
+check = "test -d \"$VLN_CE_DATA/datasets\" && test -d \"$VLN_CE_DATA/scene_datasets/mp3d\""
+instructions = "download the R2R / RxR episodes into $VLN_CE_DATA/datasets and, after signing the MP3D license agreement, the Matterport3D scenes into $VLN_CE_DATA/scene_datasets/mp3d; export VLN_CE_DATA and pass -o data_dir=$VLN_CE_DATA to runs; see docs/benchmarks/vln_ce.md#environment"
+
+[system]
+gpu = true
+gl = "egl"
+disk_gb = 30
+
+[smoke]
+max_steps = 20

@@ -1,0 +1,25 @@
+# Check-only manifest for the robotwin suite (and DOMINO, which shares its env):
+# hiBench does not build this environment (RoboTwin ea8b2112 _install.sh: sapien and
+# mplib patches, CuRobo v0.7.8 compiled against the local CUDA, assets). Build it by
+# following docs/benchmarks/robotwin.md#environment and set ROBOTWIN_ROOT, then
+# `hibench setup robotwin --check --name <env>` reports what is missing.
+suite = "robotwin"
+python = "3.10"
+extra = "robotwin"
+auto = false
+docs = "docs/benchmarks/robotwin.md#environment"
+check = "{python} -c 'import sapien, mplib, curobo'"
+
+[[manual]]
+name = "robotwin-root"
+check = "test -d \"$ROBOTWIN_ROOT/assets\" && test -d \"$ROBOTWIN_ROOT/envs\""
+instructions = "export ROBOTWIN_ROOT=<the RoboTwin checkout, with its assets downloaded>; see docs/benchmarks/robotwin.md#environment"
+
+[system]
+gpu = true
+vulkan = true
+disk_gb = 40
+
+[smoke]
+max_steps = 20
+timeout = 1200

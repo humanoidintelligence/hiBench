@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff>=0.4"
+      - run: ruff check src tests examples
+
+  test:
+    # Core and the dependency-free suites only: no simulator, GPU or dataset.
+    # Suite tests that need their simulator skip themselves; tests/test_examples.py
+    # runs every file in examples/ once.
+    name: test (py${{ matrix.python }}, hiRobot ${{ matrix.hirobot }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+        os: [ubuntu-latest]
+        # Newest hiRobot tag, which is also the oldest pyproject.toml allows
+        # (hirobot>=0.0.16). When hiRobot tags a newer version, add it here
+        # and keep v0.0.16.
+        hirobot: [v0.0.16]
+        include:
+          # Oldest Python that pyproject.toml allows (requires-python >=3.9).
+          # setup-python has no 3.9 build for ubuntu-latest, so 3.9 runs on 24.04.
+          - {python: "3.9", os: ubuntu-24.04, hirobot: v0.0.16}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "hirobot @ git+https://github.com/humanoidintelligence/hiRobot@${{ matrix.hirobot }}"
+          pip install -e ".[dev]"
+      - run: pip list
+      - name: Test
+        run: python -m pytest -q -rs

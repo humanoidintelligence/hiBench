@@ -1,0 +1,61 @@
+# Install manifest for the libero_pro suite (`hibench setup libero_pro`); see
+# docs/benchmarks/libero_pro.md#environment. LIBERO-PRO is a fork of LIBERO that installs
+# the same `libero` package, so it gets its own environment. As for LIBERO: editable in
+# compat mode with --no-deps (its requirements pin Python 3.8 versions), CPU torch for
+# the init-state files, and a config.yaml so it does not prompt on first import.
+suite = "libero_pro"
+python = "3.11"
+extra = "libero_pro"
+check = "{python} -c 'import torch, robosuite, libero.libero.envs'"
+
+[[pip]]
+name = "torch"
+args = ["torch==2.1.0", "--index-url", "https://download.pytorch.org/whl/cpu"]
+
+# For the perturbation download below.
+[[pip]]
+name = "huggingface_hub"
+args = ["huggingface_hub>=0.23"]
+
+[[sources]]
+name = "LIBERO-PRO"
+url = "https://github.com/Zxy-MLlab/LIBERO-PRO.git"
+commit = "eafdb809426b13153aa1e4c42d6601844217dfec"
+install = "editable-compat"
+pip_args = ["--no-deps"]
+license = "MIT"
+
+[[files]]
+path = "config.yaml"
+content = """benchmark_root: {src:LIBERO-PRO}/libero/libero
+bddl_files: {src:LIBERO-PRO}/libero/libero/bddl_files
+init_states: {src:LIBERO-PRO}/libero/libero/init_files
+datasets: {src:LIBERO-PRO}/libero/datasets
+assets: {src:LIBERO-PRO}/libero/libero/assets
+"""
+
+# The lan / object / swap / task perturbation files are not in the git repository; they
+# are on the Hugging Face dataset zhouxueyang/LIBERO-Pro (not gated), pinned here to the
+# revision the task table was generated from. Copied into the checkout, as LIBERO-PRO's
+# README says; untracked files do not make the checkout count as modified.
+[[assets]]
+name = "perturbations"
+size = "2 MB"
+run = """{python} -c 'import sys; from huggingface_hub import snapshot_download; \
+snapshot_download("zhouxueyang/LIBERO-Pro", repo_type="dataset", \
+revision="c86fc3b8293185a6f373677018ff3e37f8391602", local_dir=sys.argv[1], \
+allow_patterns=[d + "/libero_*_" + k + "/*" for d in ("bddl_files", "init_files") \
+for k in ("lan", "object", "swap", "task")])' {src:LIBERO-PRO}/libero/libero"""
+check = """test -d {src:LIBERO-PRO}/libero/libero/bddl_files/libero_10_task && \
+test -d {src:LIBERO-PRO}/libero/libero/init_files/libero_10_task"""
+
+[system]
+gl = "egl"
+disk_gb = 3
+
+[smoke]
+max_steps = 20
+
+[env]
+LIBERO_CONFIG_PATH = "{config}"
+MUJOCO_GL = "egl"

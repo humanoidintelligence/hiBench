@@ -77,8 +77,20 @@ those of the tested environment:
   import), with its runtime deps listed in the extra;
 - numpy 2.2.5, numba 0.61.2, scipy 1.15.3, mujoco 3.3.1, gymnasium.
 
-Install hiRobot and `pip install -e '.[robocasa365]'`. The tasks also need
-robocasa's kitchen assets (about 11 GB;
+`hibench install robocasa365` does all of this (see
+[Install a suite](README.md#install-a-suite)):
+
+- clones robosuite and robocasa into `$HIBENCH_HOME/src` and installs them
+  editable;
+- writes robocasa's private macros;
+- downloads the kitchen assets: 11 GB of zips, 24 GB unpacked, into the robocasa
+  checkout.
+
+`hibench install robocasa365 --dry-run` lists the steps first.
+`hibench fetch robocasa365` reruns only the download.
+
+By hand: install hiRobot and `pip install -e '.[robocasa365]'`. The tasks also
+need robocasa's kitchen assets (about 11 GB;
 `python -m robocasa.scripts.download_kitchen_assets --type all`).
 
 ## Smoke run

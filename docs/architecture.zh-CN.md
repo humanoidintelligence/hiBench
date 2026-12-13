@@ -2,7 +2,7 @@
 
 [English](./architecture.md) | **简体中文**
 
-![hiBench architecture. Inside hiBench: a Benchmark (tasks, trials, seeds, step and time budgets, make_robot, judge, version) builds an env driver per task, one hiRobot Robot per suite, listed by embodiment: the toy reach, single arm (metaworld, libero, vla_arena), dual arm (robotwin, domino, robodojo), hand (adroit), humanoid (robocasa, simple, egobench), navigation (vln_ce) and the bridge vla_eval for SimplerEnv and the LIBERO family, over their simulators. run_benchmark wraps the driver in an Evaluator, a hiRobot Layer that forces the seed, counts steps, times the episode, latches success and ends the episode. The Evaluator and judge give the verdict, which goes into a SuiteResult, the episode log and the JSON summary that hibench merge combines. On the other side, the system under evaluation: a Policy that drives the Evaluator as a plain Robot, for example a VLA policy talking to hiVLA over the network, or a planned agent policy on hiAgent; for real-robot suites the policy supplies its own robot. The policy's SelfReport is recorded, never scored.](../assets/architecture.png)
+![hiBench architecture. Inside hiBench: a Benchmark (tasks, trials, seeds, step and time budgets, make_robot, judge, version) builds an env driver per task, one hiRobot Robot per suite, listed by embodiment: the toy reach, single arm (metaworld, libero, vla_arena, libero_plus, libero_pro, libero_mem), dual arm (robotwin, domino, robodojo), hand (adroit, handson), humanoid (robocasa, simple, egobench, bigym, locomanilab, locoman, humanoiddojo), mobile manipulation (robocasa365, behavior), navigation (vln_ce) and the bridge vla_eval for SimplerEnv and the LIBERO family, over their simulators. run_benchmark wraps the driver in an Evaluator, a hiRobot Layer that forces the seed, counts steps, times the episode, latches success and ends the episode. The Evaluator and judge give the verdict, which goes into a SuiteResult, the episode log and the JSON summary that hibench merge combines. On the other side, the system under evaluation: a Policy named by --policy file.py:Class that drives the Evaluator as a plain Robot, for example hiVLA's or hiAgent's glue script talking over the network to hivla serve or hiagent serve in the method's own environment; for real-robot suites the policy supplies its own robot. The policy's SelfReport is recorded, never scored.](../assets/architecture.png)
 
 [hiRobot](https://github.com/humanoidintelligence/hiRobot)（机器人接口）、
 [hiWBC](https://github.com/humanoidintelligence/hiWBC)（全身控制）、[hiVLA](https://github.com/humanoidintelligence/hiVLA)
@@ -38,17 +38,20 @@ hiBench/
 │   ├── types.py        # Task / Episode / SelfReport / EpisodeRecord / TaskResult / SuiteResult
 │   ├── benchmark.py    # Benchmark 接口约定
 │   ├── evaluator.py    # Evaluator、EpisodeOver、ProtocolError
-│   ├── policy.py       # Policy 接口约定及其默认的 act 循环
-│   ├── policies.py     # IdlePolicy（idle）
+│   ├── policy.py       # Policy 接口约定、默认的 act 循环、内置的 idle policy
 │   ├── registry.py     # 基准和 policy 注册表，entry point 发现
 │   ├── runner.py       # run_benchmark、运行的 spec / meta、任务 id 解析
 │   ├── episodes.py     # 每个 episode 一行的 JSONL 日志，续跑
 │   ├── stats.py        # Wilson 和分层置信区间
-│   ├── cli.py          # hibench list / policies / tasks / run / merge
+│   ├── cli.py          # hibench list / policies / tasks / run / merge / install / fetch / status / setup
+│   ├── setup/          # hibench install / fetch / status / setup，读每个套件的 install.toml
 │   └── benchmarks/
 │       ├── reach.py    # 无依赖的测试套件
 │       ├── metaworld/  # Meta-World MT50
 │       ├── libero/     # LIBERO（5 个子套件，Franka，robosuite 1.4）
+│       ├── libero_mem/ # LIBERO-Mem（10 个依赖记忆的 Franka 任务）
+│       ├── libero_plus/ # LIBERO-Plus（10,030 个扰动变体，复用 LIBERO 驱动）
+│       ├── libero_pro/ # LIBERO-PRO（扰动后的 LIBERO 套件，复用 LIBERO 驱动）
 │       ├── vla_arena/  # VLA-Arena（170 个 Franka 任务，11 个子套件 x 3 个难度）
 │       ├── robotwin/   # RoboTwin 2.0（50 个双臂任务，Easy / Hard）和 DOMINO（35 个动态任务）
 │       ├── robodojo/   # RoboDojo（54 个双臂任务，Isaac Sim 5.1）
@@ -59,13 +62,17 @@ hiBench/
 │       ├── egobench/   # EgoBench（Unitree H1 + Inspire 手，Isaac Lab）
 │       ├── bigym/      # BiGym 2.0（Unitree G1，20 个任务，MuJoCo）
 │       ├── locomanilab/ # LocoManiLab（Unitree G1，234 个任务，robosuite + WBC）
+│       ├── locoman/    # LocoMan（Unitree G1，36 个任务，SONIC v1.1，MuJoCo）
+│       ├── humanoiddojo/ # HumanoidDojo Main（Unitree G1，40 个任务，SONIC，MuJoCo + Isaac 渲染）
 │       ├── robocasa365/ # RoboCasa365 target50（50 个 PandaOmron 厨房任务）
+│       ├── behavior/   # BEHAVIOR Challenge 2026（100 个家务活动，R1Pro，Isaac Sim 5.1）
 │       ├── vln_ce/     # VLN-CE（R2R-CE、RxR-CE），habitat-sim 0.1.7
 │       └── vla_eval/   # 接到 vla-evaluation-harness 仿真器的桥
 ├── docs/
-│   ├── getting_started.md  # README 之后：长时间运行、编写 policy
+│   ├── getting_started.md  # README 之后：长时间运行、编写 policy、方法在自己的环境里运行
 │   ├── architecture.md     # 分层、核心概念和这棵目录树
 │   ├── api.md              # 公开 API 参考
 │   └── benchmarks/         # 套件表、共用的安装步骤、每个套件一篇页面
+├── examples/           # 复制就能跑的例子：一个 policy、方法仓库胶水模板、拆分加合并
 └── tests/              # pytest 测试集；不需要仿真器、GPU 或网络
 ```

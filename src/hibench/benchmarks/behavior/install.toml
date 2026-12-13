@@ -1,0 +1,31 @@
+# Check-only manifest for the behavior suite: hiBench does not build this environment
+# (BEHAVIOR-1K setup.sh at fe66cc745: Isaac Sim 5.1, OmniGibson, bddl3, joylo). Build it
+# by following docs/benchmarks/behavior.md#environment, then
+# `hibench setup behavior --check --name <env>` reports what is missing.
+#
+# The BEHAVIOR-1K assets need the BEHAVIOR Dataset ToS accepted; hiBench never accepts
+# it for the user, so the datasets are a [[manual]] step.
+suite = "behavior"
+python = "3.11"
+auto = false
+docs = "docs/benchmarks/behavior.md#environment"
+check = "{python} -c 'import omnigibson, bddl, isaacsim; from omnigibson.eval.evaluator import BatchedEvaluator'"
+
+[[manual]]
+name = "datasets"
+check = "test -d \"$OMNIGIBSON_DATA_PATH/behavior-1k-assets\" && test -d \"$OMNIGIBSON_DATA_PATH/omnigibson-robot-assets\""
+instructions = "accept the BEHAVIOR Dataset ToS at https://behavior.stanford.edu/, then download the robot assets, the BEHAVIOR-1K assets and the 2026 challenge task instances into $OMNIGIBSON_DATA_PATH as BEHAVIOR-1K's setup.sh --dataset does; see docs/benchmarks/behavior.md#environment"
+
+[system]
+gpu = true
+vulkan = true
+disk_gb = 80
+
+# One task per process; Isaac Sim takes minutes to start the first time.
+[smoke]
+max_steps = 20
+timeout = 1800
+options = { instances = "0" }
+
+[env]
+OMNI_KIT_ACCEPT_EULA = "YES"
