@@ -57,7 +57,9 @@ light variants have no level upstream and are tagged `unknown`.
 
 ## Interface
 
-The same as [`libero`](libero.md#interface): `CARTESIAN_DELTA` actions,
+The same as [`libero`](libero.md#interface): `CARTESIAN_DELTA` actions (and
+the absolute-pose `CARTESIAN` mode, which is not LIBERO-Plus's own interface and
+is recorded in the result's `action_modes`),
 `openness` / `raw` gripper modes, the 8-D model state in `joint_pos`, and
 `agentview` / `wrist` images at 256x256, rotated 180 degrees. Sensor-noise variants
 blur `agentview` only.

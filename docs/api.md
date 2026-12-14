@@ -352,6 +352,7 @@ One episode, as judged by the evaluator.
 | `reward` | `float` | The environment's last `reward` |
 | `self_success`, `self_summary`, `self_metrics` | `bool \| None`, `str`, `dict[str, Any]` | The policy's `SelfReport`; never scored. Results written before `self_metrics` existed load with `{}` |
 | `metrics` | `dict[str, float]` | The benchmark's `episode_metrics` |
+| `action_modes` | `list[str]` | The `ControlMode` values of the actions sent this episode, in first-use order (`idle_step` and skill calls not included). `SuiteResult.action_modes` and the result file's top-level `action_modes` are the union over episodes, so a run that used an interface other than the suite's own (`cartesian` on LIBERO) shows it. Results written before this field load with `[]` |
 
 ### `TaskResult`
 

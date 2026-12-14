@@ -32,7 +32,8 @@ which the published pi0 / pi0.5 LIBERO numbers come from.
   (`[0]*6 + [-1]`, gripper open) so the objects settle. These ticks are not
   episode steps.
 - **Step budget:** set per suite: spatial 220, object 280, goal 300, 10 520, 90 400.
-  The settle ticks do not count.
+  The settle ticks do not count. The env's own 1000-tick horizon is off (robosuite's
+  `ignore_done`), so the budget is the only limit and `max_steps` above 1000 works.
 - **End:** an episode ends as soon as LIBERO reports success (the BDDL goal holds).
 
 ## Interface
@@ -41,11 +42,12 @@ which the published pi0 / pi0.5 LIBERO numbers come from.
 |---|---|
 | Action | `CARTESIAN_DELTA`: `ee_targets["eef"]` = `[dx, dy, dz, dax, day, daz]` and `gripper["eef"]`, concatenated into LIBERO's 7-D OSC_POSE action |
 | Action units | The six deltas are the controller's normalised input, not metres or radians. Each is clipped to `[-1, 1]`, so `dz=5` moves as far as `dz=1`. Measured on `libero_spatial` task 0, 1.0 moves the gripper about 0.0126 m per tick (20 ticks/s) once moving, a little less in the first 2-3 ticks, and turns it about 0.06 rad per tick. Axes are the robot base: +z up; in the `agentview` image +x points toward the camera and +y to the left. Every action must carry `gripper["eef"]`; the driver refuses one without it. The driver puts all this in the embodiment's `action_mode_info`, which hiRobot's `describe_robot` shows to agents |
+| Absolute pose (not LIBERO's own) | `CARTESIAN`: `ee_targets["eef"]` = `[x, y, z, qx, qy, qz, qw]`, an absolute pose in the frame of `ee_poses["eef"]` (the robot base; position of the grip site, orientation of the hand), plus `gripper["eef"]`. Each action is one tick: the driver puts the pose in world and sets the OSC goal to it (robosuite's `set_goal(set_pos=, set_ori=)`, as OpenETA's `AbsoluteOSC` does) and the sim steps once, so a far pose takes several ticks of the same target, each counted against the step budget. Measured on `libero_spatial` task 0: holding the current pose moves the hand under 0.1 mm over 40 ticks; a 5 cm move is within 3 mm after 9 ticks and 0.5 mm after 40. LIBERO's demos and published numbers use `CARTESIAN_DELTA`, so a run that sends `CARTESIAN` is a different interface: every episode records the modes it sent (`action_modes` in `per_episode`, and the union in the result's top-level `action_modes`), and a policy that uses it should say so where its numbers are reported |
 | Gripper | `openness` (default): hiRobot's opening in `[0, 1]` (0 closed, 1 open), sent to LIBERO as `1 - 2g`. `raw`: LIBERO's own `[-1, 1]` (-1 open, +1 closed), passed through, which is what policies trained on LIBERO data emit |
-| `joint_pos` | The model state, not the arm joints: `eef_pos (3) \| eef axis-angle (3) \| gripper qpos (2)` (8-D). The 7 arm joints are in `extra["arm_joint_pos"]` |
-| Other state | `ee_poses["eef"]` as `[x, y, z, qx, qy, qz, qw]`; `gripper["eef"]` the finger opening |
+| `joint_pos` | The model state, not the arm joints: `eef_pos (3) \| eef axis-angle (3) \| gripper qpos (2)` (8-D), in world as LIBERO's demos store it. The 7 arm joints are in `extra["arm_joint_pos"]` |
+| Other state | `ee_poses["eef"]` as `[x, y, z, qx, qy, qz, qw]` in the robot base frame (the `robot0_base` body), as hiRobot specifies; `gripper["eef"]` the finger opening. The base is fixed and not rotated, but its world position differs per scene: `(-0.66, 0, 0.912)` on the tabletop scenes, `(-0.6, 0, 0)` in `libero_object`, `(-0.51, 0, 0.42)` or `(-0.75, 0, 0.912)` in some `libero_90` scenes. So `ee_poses` and `joint_pos[:3]` differ by that offset |
 | Images | `agentview` and `wrist`, 256x256, rotated 180 degrees (`[::-1, ::-1]`) as openpi trained on them |
-| `hold()` / `idle_step()` | `hold()` sends nothing (the controller takes only deltas). `idle_step()` steps one tick with a zero delta and the last gripper command |
+| `hold()` / `idle_step()` | `hold()` sends nothing (a delta controller has no command that holds still; to hold a pose, send it as `CARTESIAN` every tick). `idle_step()` steps one tick with a zero delta and the last gripper command |
 | `now()` | Simulated time since the last reset |
 
 ## Options

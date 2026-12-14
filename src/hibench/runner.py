@@ -277,6 +277,7 @@ def _run_task(
                 reward=float(evaluator.reward or 0.0),
                 wall_s=round(evaluator.wall_s, 3),
                 sim_s=_sim_s(evaluator),
+                action_modes=list(evaluator.action_modes_used),
                 ended=ended,
                 error=error,
                 self_success=report.success if report else None,

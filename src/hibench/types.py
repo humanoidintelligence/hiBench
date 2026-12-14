@@ -92,7 +92,10 @@ class EpisodeRecord:
     scheduling) and compares only on the same hardware. ``metrics`` holds the
     benchmark's own per-episode measurements (:meth:`Benchmark.metrics`);
     ``self_success``, ``self_summary`` and ``self_metrics`` are the policy's
-    :class:`SelfReport`, recorded and never scored.
+    :class:`SelfReport`, recorded and never scored. ``action_modes`` lists the
+    ``ControlMode`` values of the actions the evaluator forwarded (``idle_step``
+    and skill calls not included), so a run that used an interface other than
+    the benchmark's own (``cartesian`` on LIBERO) says so in its result.
     """
 
     task_id: int
@@ -109,6 +112,7 @@ class EpisodeRecord:
     self_metrics: dict[str, Any] = field(default_factory=dict)
     sim_s: float | None = None
     metrics: dict[str, float] = field(default_factory=dict)
+    action_modes: list[str] = field(default_factory=list)
 
 
 def mean_metrics(records: Sequence[EpisodeRecord]) -> dict[str, float]:
@@ -198,6 +202,15 @@ class SuiteResult:
         return mean_metrics(self.episodes)
 
     @property
+    def action_modes(self) -> list[str]:
+        """Every ``ControlMode`` value the run's episodes used, sorted.
+
+        Recomputed from the episodes, so a merged or reloaded result agrees. A
+        result written before modes were recorded gives ``[]``.
+        """
+        return sorted({m for e in self.episodes for m in e.action_modes})
+
+    @property
     def complete(self) -> bool:
         """Every task of the suite ran all its trials; ``False`` for a slice of the suite.
 
@@ -271,6 +284,7 @@ class SuiteResult:
             "successes": self.successes,
             "success_rate": self.success_rate,
             "metrics": self.metrics,
+            "action_modes": self.action_modes,
             "summary": self.summary(),
             "groups": self.groups(),
             "meta": dict(self.meta),

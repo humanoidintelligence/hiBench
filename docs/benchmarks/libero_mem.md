@@ -94,7 +94,7 @@ As [LIBERO](libero.md#interface), except for the images.
 
 | | |
 |---|---|
-| Action | `CARTESIAN_DELTA`: `ee_targets["eef"]` = `[dx, dy, dz, dax, day, daz]` and `gripper["eef"]` |
+| Action | `CARTESIAN_DELTA`: `ee_targets["eef"]` = `[dx, dy, dz, dax, day, daz]` and `gripper["eef"]`. The absolute-pose `CARTESIAN` mode from [`libero`](libero.md#interface) also works; it is not LIBERO-Mem's own interface and is recorded in the result's `action_modes` |
 | Gripper | `openness` (default): `[0, 1]`, 0 closed, sent as `1 - 2g`. `raw`: LIBERO's `[-1, 1]`, -1 open, passed through |
 | `joint_pos` | `eef_pos (3) \| eef axis-angle (3) \| gripper qpos (2)` (8-D); arm joints in `extra["arm_joint_pos"]` |
 | Images | `agentview` and `wrist`, 256x256, flipped up-down (`[::-1]`): upstream rotates 180 degrees and then flips left-right, as LIBERO-Mem's training data stores frames. `image_flip=rot180` gives LIBERO's rotation |

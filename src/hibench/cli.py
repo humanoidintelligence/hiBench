@@ -134,6 +134,8 @@ def _print_summary(result: SuiteResult) -> None:
     for key, members in result.groups().items():
         for value, g in members.items():
             print(f"  {key}={value}: {_averages(g)}")
+    if result.action_modes:
+        print(f"  action modes: {', '.join(result.action_modes)}")
     line = _averages(result.summary())
     if not result.complete:
         line += (f"; over the {result.num_episodes} episodes that ran: "

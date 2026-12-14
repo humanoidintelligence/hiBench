@@ -95,6 +95,8 @@ class Evaluator(Layer):
         self._connected = False
         self._reset_done = False
         self.steps = 0
+        #: The ``ControlMode`` values of the actions forwarded this episode, in first-use order.
+        self.action_modes_used: list[str] = []
         self.ended: str | None = None
         self._success = False
         self._started: float | None = None
@@ -114,6 +116,7 @@ class Evaluator(Layer):
         self._last = last
         self._reset_done = False
         self.steps = 0
+        self.action_modes_used = []
         self.ended = None
         self._success = False
         self._started = None
@@ -232,6 +235,9 @@ class Evaluator(Layer):
             raise RobotFaultError(f"{type(self).__name__} is in a fault state "
                                   f"({self.fault}); call reset() first")
         self.inner.send_action(action)
+        mode = getattr(action.mode, "value", str(action.mode))
+        if mode not in self.action_modes_used:
+            self.action_modes_used.append(mode)
         self._judge_step()
 
     def idle_step(self) -> None:

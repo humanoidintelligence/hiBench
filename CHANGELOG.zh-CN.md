@@ -9,8 +9,30 @@
 
 ## [未发布]
 
+## [0.0.3] - 2026-12-14
+
+### 新增
+
+- LIBERO、LIBERO-Plus、LIBERO-PRO 和 LIBERO-Mem 接受 `CARTESIAN` 动作：末端的绝对位姿
+  `[x, y, z, qx, qy, qz, qw]`，在机器人基座坐标系里（和 `ee_poses["eef"]` 相同），一个动作是一个 20 Hz tick。它不是这些套件
+  原生的接口（原生的是 `CARTESIAN_DELTA`），用它得到的分数不能和增量动作的分数对比，见
+  [docs/benchmarks/libero.md](docs/benchmarks/libero.md#interface)。driver 列出了 `CARTESIAN`，所以 hiRobot 的
+  MCP 会在这些机器人上提供 `move_to_pose`。
+- 每个 episode 记录它发过的 `action_modes`，结果文件顶层有它们的并集；`hibench run` 会打印出来。旧的结果
+  文件读进来时它是 `[]`。
+
+### 修复
+
+- LIBERO、LIBERO-Plus 和 LIBERO-PRO 在 `max_steps` 超过 1000 时，跑到大约 1000 步不再抛出 robosuite 的
+  `ValueError: executing action in terminated episode`。env 现在带 robosuite 的 `ignore_done` 建（LIBERO-Mem
+  本来就是这样），步数预算是唯一的上限。这些套件的标准预算（220 到 520）碰不到这个上限，所以分数不变。
+
 ### 变更
 
+- **不兼容：** LIBERO、LIBERO-Plus、LIBERO-PRO 和 LIBERO-Mem 的 `ee_poses["eef"]` 改在机器人基座坐标系
+  （`robot0_base` 这个 body）里给出，和 hiRobot 的约定一致，不再是 world。基座在 world 里的位置随场景不同
+  （桌面场景是 `(-0.66, 0, 0.912)`），没有旋转。`joint_pos`（模型状态）仍在 world 里，LIBERO 的 policy 就是
+  用它训练的；`CARTESIAN_DELTA` 动作没变，所以增量动作的分数不受影响。
 - 文档站的配置、插件、includes、样式和 Gemfile 从 `docs/` 挪到 `.github/docs-site/`，
   `docs/` 里只留页面。构建用 `.github/docs-site/build.sh`；线上站点不变。
 
@@ -130,5 +152,6 @@
   和 `vla_eval`，每个都把自己的仿真器做成一个 extra，并有对着假仿真器的测试。目前都还没有模型基线。
 - **Policy**：内置的 `idle`，用来不接模型就检查一个套件。
 
+[0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.1

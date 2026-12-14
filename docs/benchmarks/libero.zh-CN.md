@@ -36,8 +36,8 @@ README 照片墙用一张图代表基于 LIBERO 场景和任务的这些套件�
 | 动作 | `CARTESIAN_DELTA`：`ee_targets["eef"]` = `[dx, dy, dz, dax, day, daz]` 和 `gripper["eef"]`，拼接成 LIBERO 的 7 维 OSC_POSE 动作 |
 | 动作单位 | 这 6 个增量是控制器的归一化输入，不是米或弧度。每个值都会被裁剪到 `[-1, 1]`，所以 `dz=5` 和 `dz=1` 走得一样远。在 `libero_spatial` 任务 0 上实测，1.0 在运动稳定后每 tick（每秒 20 tick）让夹爪移动约 0.0126 m，前 2-3 个 tick 稍少；旋转每 tick 约 0.06 rad。坐标轴是机器人 base：+z 朝上；在 `agentview` 图像里，+x 朝向相机，+y 朝左。每个动作都必须带 `gripper["eef"]`，不带的动作会被驱动拒绝。驱动把这些都写进 embodiment 的 `action_mode_info`，hiRobot 的 `describe_robot` 会把它展示给 agent |
 | 夹爪 | `openness`（默认）：hiRobot 的开度，取值 `[0, 1]`（0 闭合，1 张开），以 `1 - 2g` 发给 LIBERO。`raw`：LIBERO 自己的 `[-1, 1]`（-1 张开，+1 闭合），原样透传，在 LIBERO 数据上训练的 policy 输出的就是它 |
-| `joint_pos` | 模型状态，而非机械臂关节：`eef_pos (3) \| eef axis-angle (3) \| gripper qpos (2)`（8 维）。7 个机械臂关节在 `extra["arm_joint_pos"]` 中 |
-| 其他状态 | `ee_poses["eef"]`，格式为 `[x, y, z, qx, qy, qz, qw]`；`gripper["eef"]` 为手指开度 |
+| `joint_pos` | 模型状态，而非机械臂关节：`eef_pos (3) \| eef axis-angle (3) \| gripper qpos (2)`（8 维），在 world 坐标系里，和 LIBERO 的示范数据一致。7 个机械臂关节在 `extra["arm_joint_pos"]` 中 |
+| 其他状态 | `ee_poses["eef"]`，格式为 `[x, y, z, qx, qy, qz, qw]`，在机器人基座坐标系里（`robot0_base` 这个 body），和 hiRobot 的约定一致；`gripper["eef"]` 为手指开度。基座固定、没有旋转，但在 world 里的位置随场景不同：桌面场景是 `(-0.66, 0, 0.912)`，`libero_object` 是 `(-0.6, 0, 0)`，`libero_90` 的部分场景是 `(-0.51, 0, 0.42)` 或 `(-0.75, 0, 0.912)`。所以 `ee_poses` 和 `joint_pos[:3]` 差这个偏移 |
 | 图像 | `agentview` 和 `wrist`，256x256，旋转 180 度（`[::-1, ::-1]`），与 openpi 训练时一致 |
 | `hold()` / `idle_step()` | `hold()` 不发送任何东西（控制器只接受增量）。`idle_step()` 以零增量和上一次的夹爪指令推进一个 tick |
 | `now()` | 自上次重置以来的仿真时间 |

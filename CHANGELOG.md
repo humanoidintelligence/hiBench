@@ -10,8 +10,35 @@ old scores of a suite incomparable bumps that benchmark's `version`.
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-14
+
+### Added
+
+- LIBERO, LIBERO-Plus, LIBERO-PRO and LIBERO-Mem take `CARTESIAN` actions: an absolute
+  end-effector pose `[x, y, z, qx, qy, qz, qw]` in the robot base frame (the frame of
+  `ee_poses["eef"]`), one 20 Hz tick per action. It is not these suites' own interface (`CARTESIAN_DELTA` is), so
+  scores from it do not compare with delta-action scores; see
+  [docs/benchmarks/libero.md](docs/benchmarks/libero.md#interface). Since the driver now
+  lists `CARTESIAN`, hiRobot's MCP offers `move_to_pose` on these robots.
+- Every episode records the `action_modes` it sent, and the result file has their union
+  at the top level; `hibench run` prints it. Older result files load with `[]`.
+
+### Fixed
+
+- LIBERO, LIBERO-Plus and LIBERO-PRO no longer raise robosuite's `ValueError: executing
+  action in terminated episode` after about 1000 steps when `max_steps` is above that.
+  The env is built with robosuite's `ignore_done`, as LIBERO-Mem's already was, so the
+  step budget is the only limit. The suites' standard budgets (220 to 520) never reached
+  the horizon, so their scores are unchanged.
+
 ### Changed
 
+- **Breaking:** LIBERO, LIBERO-Plus, LIBERO-PRO and LIBERO-Mem report `ee_poses["eef"]` in
+  the robot base frame (the `robot0_base` body), as hiRobot specifies, not in world. The
+  base sits at a different world position per scene (`(-0.66, 0, 0.912)` on the tabletop
+  scenes) and is not rotated. `joint_pos` (the model state) stays in world, as LIBERO
+  policies were trained on it, and `CARTESIAN_DELTA` actions are unchanged, so delta-action
+  scores are unaffected.
 - The docs site's config, plugin, includes, styles and Gemfile moved from `docs/` to
   `.github/docs-site/`, so `docs/` holds only the pages. Build with
   `.github/docs-site/build.sh`; the published site is unchanged.
@@ -194,5 +221,6 @@ Needs hiRobot 0.0.9 or later.
   with its simulator as an extra and tests against a fake simulator. None has a model baseline yet.
 - **Policies**: the built-in `idle`, for checking a suite without a model.
 
+[0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.1

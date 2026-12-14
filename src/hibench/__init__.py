@@ -30,7 +30,7 @@ from hibench.types import Episode, EpisodeRecord, SelfReport, SuiteResult, Task,
 # Here, not as a decorator in policy.py: registry imports policy.
 register_policy("idle")(IdlePolicy)
 
-__version__ = "0.0.2"
+__version__ = "0.0.3"
 
 __all__ = [
     "Benchmark",

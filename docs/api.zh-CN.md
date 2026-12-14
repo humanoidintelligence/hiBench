@@ -311,6 +311,7 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | `reward` | `float` | 环境最后的 `reward` |
 | `self_success`, `self_summary`, `self_metrics` | `bool \| None`, `str`, `dict[str, Any]` | policy 的 `SelfReport`；从不计分。`self_metrics` 出现之前写的结果，读进来时它是 `{}` |
 | `metrics` | `dict[str, float]` | 基准的 `episode_metrics` |
+| `action_modes` | `list[str]` | 这个 episode 发过的动作的 `ControlMode` 值，按首次使用排序（不含 `idle_step` 和技能调用）。`SuiteResult.action_modes` 和结果文件顶层的 `action_modes` 是所有 episode 的并集，所以用了套件原生接口以外的模式（例如 LIBERO 上的 `cartesian`）的运行会在结果里显示出来。这个字段出现之前写的结果，读进来时它是 `[]` |
 
 ### `TaskResult`
 

@@ -74,7 +74,8 @@ task while success is judged on the new goal.
 ## Interface
 
 The same as LIBERO's (see [libero.md](libero.md#interface)): `CARTESIAN_DELTA` actions on
-`ee_targets["eef"]` and `gripper["eef"]`, the 8-D model state in `joint_pos`, and
+`ee_targets["eef"]` and `gripper["eef"]` (and the absolute-pose `CARTESIAN` mode, which is
+not LIBERO-PRO's own interface and is recorded in the result's `action_modes`), the 8-D model state in `joint_pos`, and
 256x256 `agentview` and `wrist` images rotated 180 degrees. The driver
 (`LiberoProRobot`, hiRobot body `libero_pro`) is LIBERO's driver on a LIBERO-PRO suite.
 

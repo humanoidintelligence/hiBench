@@ -186,6 +186,7 @@ class LiberoMemRobot(LiberoRobot):
             obs, _, _, _ = self._env.step(list(NOOP_ACTION))
             self._ticks += 1
         self._obs = obs
+        self._read_base_pose()
 
     @staticmethod
     def _reload_model(inner: Any) -> None:

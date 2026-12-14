@@ -19,6 +19,9 @@ changes in :meth:`_create_env`:
 * the BDDL path is the variant's, passed as the fork names it (``_view_`` variants
   have no file of that name; the env splits the name).
 
+As in LIBERO's driver, the env has robosuite's ``ignore_done`` set: the episode
+length is the benchmark's step budget alone, not the env's 1000-tick horizon.
+
 LIBERO-Plus, robosuite and torch are imported in :meth:`connect`. Run it from its own
 environment (the ``libero_plus`` extra and the fork, never next to LIBERO) with
 ``MUJOCO_GL=egl``; the fork reads ``LIBERO_CONFIG_PATH`` (default ``~/.libero``).
@@ -107,4 +110,4 @@ class LiberoPlusRobot(LiberoRobot):
             self._init_states = task_suite.get_task_init_states(self.task_id)
         bddl = os.path.join(get_libero_path("bddl_files"), task.problem_folder, task.bddl_file)
         return OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution,
-                                  camera_widths=self.resolution)
+                                  camera_widths=self.resolution, ignore_done=True)

@@ -8,6 +8,7 @@ import sys
 import numpy as np
 import pytest
 from hirobot import Action, ControlMode
+from test_libero import FakeBaseSim, fake_arm
 
 from hibench import IdlePolicy, Policy, make_benchmark, run_benchmark
 from hibench.benchmarks.libero_mem import (
@@ -21,12 +22,13 @@ from hibench.benchmarks.libero_mem import (
 INSTRUCTION = "lift the bowl and place it back on the plate 3 times"
 
 
-class FakeSim:
+class FakeSim(FakeBaseSim):
     """Records the model-XML reload the driver does after each reset."""
 
     def __init__(self, log):
+        super().__init__()
         self.log = log
-        self.model = self
+        self.model.get_xml = self.get_xml
 
     def get_xml(self):
         return "<mujoco/>"
@@ -59,6 +61,7 @@ class FakeInner:
         self.resets = 0
         self.log = []
         self.sim = FakeSim(self.log)
+        self.robots = [fake_arm()]
 
     def reset_from_xml_string(self, xml):
         self.log.append(f"reload {xml}")

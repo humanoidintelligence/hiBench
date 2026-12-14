@@ -10,14 +10,29 @@ Reproduces the environment side of openpi's LIBERO eval client
   are not episode steps.
 * ``joint_pos`` carries the model state, not the 7 arm joints:
   ``eef_pos (3) | eef axis-angle (3) | gripper qpos (2)`` (8-D). The arm joints
-  are in ``extra["arm_joint_pos"]``, the raw pose in ``ee_poses["eef"]`` as
-  ``[x, y, z, qx, qy, qz, qw]``, the finger opening in ``gripper["eef"]``
-  (0 closed, 1 open).
+  are in ``extra["arm_joint_pos"]``, the finger opening in ``gripper["eef"]``
+  (0 closed, 1 open). ``joint_pos`` keeps LIBERO's world-frame pose, as the
+  policies were trained on it.
+* ``ee_poses["eef"]`` is ``[x, y, z, qx, qy, qz, qw]`` in the robot's base frame
+  (the ``robot0_base`` body), as hiRobot specifies: LIBERO's world-frame
+  ``robot0_eef_pos`` / ``robot0_eef_quat`` with the base pose taken out. The base
+  is fixed, so its pose is read once per reset; it differs between scenes
+  (``(-0.66, 0, 0.912)`` on the tabletop scenes, ``(-0.6, 0, 0)`` in
+  ``libero_object``), but it is not rotated in any scene checked.
 * ``images["agentview"]`` / ``images["wrist"]`` are the 256x256 renders rotated
   180 degrees (``[::-1, ::-1]``), as openpi trained on them.
 * Actions are :attr:`~hirobot.ControlMode.CARTESIAN_DELTA`:
   ``ee_targets["eef"]`` = ``[dx, dy, dz, dax, day, daz]`` and
-  ``gripper["eef"]``, concatenated into LIBERO's 7-D OSC_POSE action.
+  ``gripper["eef"]``, concatenated into LIBERO's 7-D OSC_POSE action. This is
+  what LIBERO's demos and the published LIBERO numbers use.
+* Or :attr:`~hirobot.ControlMode.CARTESIAN`: ``ee_targets["eef"]`` is an
+  absolute pose ``[x, y, z, qx, qy, qz, qw]`` in the frame of
+  ``ee_poses["eef"]`` (robot base). Each action is one tick: the pose is put in
+  world and the OSC goal set to it (``set_goal(set_pos=, set_ori=)``, as OpenETA's ``AbsoluteOSC``
+  does) and the sim steps once, so reaching a far pose takes several ticks of
+  the same target, each counted against the step budget. Not LIBERO's own
+  interface: the result records which modes a run used
+  (``EpisodeRecord.action_modes``).
 
 Gripper conventions (``gripper=``):
 
@@ -29,8 +44,10 @@ Gripper conventions (``gripper=``):
   driver before the move to hiBench took this.
 
 Success is LIBERO's ``done`` (the BDDL goal holds), latched in :attr:`success`.
-``hold()`` sends nothing (the controller takes only deltas, so no command keeps
-the arm still); ``idle_step()`` steps the sim one tick with a zero delta and
+The env has robosuite's ``ignore_done`` set, so its own 1000-tick horizon does not
+end the episode: the episode length is the benchmark's step budget alone.
+``hold()`` sends nothing (a delta command cannot hold still; to hold a pose,
+send it as ``CARTESIAN`` every tick); ``idle_step()`` steps the sim one tick with a zero delta and
 the last gripper command. ``now()`` is simulated time since the last reset.
 
 LIBERO, robosuite and torch are imported in :meth:`connect`. Run it from an
@@ -93,10 +110,29 @@ CARTESIAN_DELTA_INFO = ActionModeInfo(
     units=("normalised controller input, not metres: 1.0 moves the gripper about 0.0126 m "
            "per tick (20 ticks per second) once moving, a little less in the first 2-3 "
            "ticks; 0.5 about half that. Rotation: 1.0 turns about 0.06 rad per tick"),
-    frame=("robot base: +z up. In the agentview image +x is toward the camera (down the "
-           "image) and +y is to the image's left"),
+    frame=("world axes (robosuite's OSC adds the delta to the world-frame grip site), which "
+           "are the robot base's axes: the base is not rotated in LIBERO's scenes. +z up. In "
+           "the agentview image +x is toward the camera (down the image) and +y is to the "
+           "image's left"),
     notes=("ee_targets['eef'] is [dx, dy, dz, dax, day, daz]. Each value is clipped to "
            "[-1, 1], so dz=+5 moves exactly as far as dz=+1; send more ticks to go further."),
+)
+
+#: The orientation of the OSC-controlled ``grip_site`` in the frame of the
+#: observed ``right_hand`` body (``robot0_eef_quat``): -90 degrees about z, from
+#: the Panda gripper's mount. Measured on ``libero_spatial`` task 0; a pose in
+#: the observation's frame becomes the controller's ``R @ _HAND_TO_SITE``.
+_HAND_TO_SITE = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+
+#: What ``cartesian`` values mean, for ``describe_robot``.
+CARTESIAN_INFO = ActionModeInfo(
+    units="metres and a unit quaternion",
+    frame=("robot base (the robot0_base body), the frame of ee_poses['eef'] (position of the "
+           "grip site, orientation of the hand)"),
+    notes=("ee_targets['eef'] is an absolute pose [x, y, z, qx, qy, qz, qw]. One action is one "
+           "20 Hz tick toward it (the OSC goal is set to the pose, not reached): repeat the same "
+           "target over several ticks to get there. Not LIBERO's own interface "
+           "(cartesian_delta is); results record which mode a run used."),
 )
 
 #: The gripper convention per ``gripper=`` mode, appended to the notes. Every
@@ -115,8 +151,9 @@ def libero_embodiment(resolution: int = 256, gripper: str = "openness") -> Embod
     ``gripper`` (``openness`` / ``raw``) only picks the gripper convention
     that ``action_mode_info`` tells the agent.
     """
-    info = CARTESIAN_DELTA_INFO.model_copy(
-        update={"notes": f"{CARTESIAN_DELTA_INFO.notes} {_GRIPPER_NOTES[gripper_mode(gripper)]}"})
+    grip = _GRIPPER_NOTES[gripper_mode(gripper)]
+    info = CARTESIAN_DELTA_INFO.model_copy(update={"notes": f"{CARTESIAN_DELTA_INFO.notes} {grip}"})
+    absolute = CARTESIAN_INFO.model_copy(update={"notes": f"{CARTESIAN_INFO.notes} {grip}"})
     return Embodiment(
         name="libero-panda",
         kind=EmbodimentKind.ARM,
@@ -126,7 +163,8 @@ def libero_embodiment(resolution: int = 256, gripper: str = "openness") -> Embod
         end_effectors=[EndEffector(name="eef", has_gripper=True)],
         cameras=[Camera(name="agentview", width=resolution, height=resolution),
                  Camera(name="wrist", width=resolution, height=resolution)],
-        action_mode_info={ControlMode.CARTESIAN_DELTA.value: info},
+        action_mode_info={ControlMode.CARTESIAN_DELTA.value: info,
+                          ControlMode.CARTESIAN.value: absolute},
     )
 
 
@@ -142,6 +180,59 @@ def quat2axisangle(quat: Any) -> np.ndarray:
     if math.isclose(den, 0.0):
         return np.zeros(3)
     return (quat[:3] * 2.0 * math.acos(quat[3])) / den
+
+
+def quat_xyzw_to_mat(quat: Any) -> np.ndarray:
+    """``[x, y, z, w]`` quaternion (normalised here) to a 3x3 rotation matrix."""
+    x, y, z, w = np.asarray(quat, dtype=np.float64).reshape(4)
+    n = math.sqrt(x * x + y * y + z * z + w * w)
+    if n < 1e-9:
+        raise ValueError("the target quaternion has zero norm")
+    x, y, z, w = x / n, y / n, z / n, w / n
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+def mat_to_quat_xyzw(mat: Any) -> np.ndarray:
+    """3x3 rotation matrix to a unit ``[x, y, z, w]`` quaternion with ``w >= 0``."""
+    m = np.asarray(mat, dtype=np.float64).reshape(3, 3)
+    tr = m[0, 0] + m[1, 1] + m[2, 2]
+    if tr > 0:
+        s = 2.0 * math.sqrt(tr + 1.0)
+        q = [(m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, 0.25 * s]
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2])
+        q = [0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s, (m[2, 1] - m[1, 2]) / s]
+    elif m[1, 1] > m[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2])
+        q = [(m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s, (m[0, 2] - m[2, 0]) / s]
+    else:
+        s = 2.0 * math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1])
+        q = [(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s]
+    q = np.asarray(q)
+    q /= np.linalg.norm(q)
+    return -q if q[3] < 0 else q
+
+
+def quat_mul_xyzw(a: Any, b: Any) -> np.ndarray:
+    """Hamilton product ``a * b`` of ``[x, y, z, w]`` quaternions."""
+    ax, ay, az, aw = np.asarray(a, dtype=np.float64).reshape(4)
+    bx, by, bz, bw = np.asarray(b, dtype=np.float64).reshape(4)
+    return np.array([
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ])
+
+
+def quat_conj_xyzw(q: Any) -> np.ndarray:
+    """Conjugate of an ``[x, y, z, w]`` quaternion (the inverse of a unit one)."""
+    x, y, z, w = np.asarray(q, dtype=np.float64).reshape(4)
+    return np.array([-x, -y, -z, w])
 
 
 def to_libero_gripper(value: float, mode: str) -> float:
@@ -183,7 +274,7 @@ class LiberoRobot(Robot):
     """
 
     simulated = True
-    action_modes = (ControlMode.CARTESIAN_DELTA,)
+    action_modes = (ControlMode.CARTESIAN_DELTA, ControlMode.CARTESIAN)
 
     ee_name = "eef"
 
@@ -213,6 +304,9 @@ class LiberoRobot(Robot):
         self._obs: dict[str, Any] | None = None
         self._ticks = 0  # control ticks since the last reset (settle ticks included)
         self._last_gripper = NOOP_ACTION[-1]
+        self._base_pos = np.zeros(3)  # robot0_base in world, read after each reset
+        self._base_rot = np.eye(3)
+        self._base_quat = np.array([0.0, 0.0, 0.0, 1.0])
         self.reward = 0.0
         self.success = False
         self.done = False
@@ -265,8 +359,10 @@ class LiberoRobot(Robot):
                 "`hibench install libero`.")
         self._init_states = torch.load(path, weights_only=False)
         bddl = os.path.join(get_libero_path("bddl_files"), task.problem_folder, task.bddl_file)
+        # ignore_done: without it robosuite ends the env at its own 1000-tick horizon
+        # (settle ticks included) and the next step raises; the step budget is the limit.
         return OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution,
-                                  camera_widths=self.resolution)
+                                  camera_widths=self.resolution, ignore_done=True)
 
     def connect(self) -> None:
         if self._env is None:
@@ -287,6 +383,36 @@ class LiberoRobot(Robot):
             obs, _, _, _ = self._env.step(list(NOOP_ACTION))
             self._ticks += 1
         self._obs = obs
+        self._read_base_pose()
+
+    def _read_base_pose(self) -> None:
+        """The world pose of the arm's root body (``robot0_base``), the frame of
+        ``ee_poses`` and ``CARTESIAN`` targets. Fixed-base, so once per reset."""
+        inner = self._env.env
+        sim = inner.sim
+        body = sim.model.body_name2id(inner.robots[0].robot_model.root_body)
+        self._base_pos = np.array(sim.data.body_xpos[body], dtype=np.float64)
+        self._base_rot = np.array(sim.data.body_xmat[body], dtype=np.float64).reshape(3, 3)
+        self._base_quat = mat_to_quat_xyzw(self._base_rot)  # fixed for the episode
+
+    def base_pose(self) -> np.ndarray:
+        """The robot base's world pose ``[x, y, z, qx, qy, qz, qw]`` this episode."""
+        return np.concatenate([self._base_pos, self._base_quat])
+
+    def _to_base(self, pos: np.ndarray, quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """A world-frame position and ``[x, y, z, w]`` quaternion in the base frame.
+
+        The quaternion is ``conj(q_base) * q``, with no sign rule, so it keeps the
+        sign of LIBERO's ``robot0_eef_quat`` from tick to tick (and equals it when the
+        base is not rotated). The gripper-down pose has ``w`` near 0, where forcing
+        ``w >= 0`` would flip the whole quaternion on small jitter.
+        """
+        return (self._base_rot.T @ (pos - self._base_pos),
+                quat_mul_xyzw(quat_conj_xyzw(self._base_quat), quat))
+
+    def _to_world(self, pos: np.ndarray, rot: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """A base-frame position and rotation matrix in world."""
+        return self._base_rot @ pos + self._base_pos, self._base_rot @ rot
 
     # --------------------------------------------------------------- observe
 
@@ -299,9 +425,10 @@ class LiberoRobot(Robot):
         fingers = np.asarray(obs["robot0_gripper_qpos"], dtype=np.float64)
         state = np.concatenate([pos, quat2axisangle(quat), fingers])
         opening = float(np.clip(np.abs(fingers).mean() / _FINGER_OPEN, 0.0, 1.0))
+        base_pos, base_quat = self._to_base(pos, quat)
         return Observation(
             joint_pos=state.astype(np.float32),
-            ee_poses={self.ee_name: np.concatenate([pos, quat]).astype(np.float32)},
+            ee_poses={self.ee_name: np.concatenate([base_pos, base_quat]).astype(np.float32)},
             gripper={self.ee_name: opening},
             images={
                 "agentview": np.ascontiguousarray(obs["agentview_image"][::-1, ::-1]),
@@ -317,22 +444,62 @@ class LiberoRobot(Robot):
         """Send nothing: the controller takes only deltas, so no command keeps the arm still."""
 
     def _send_action(self, action: Action) -> None:
-        """Step the sim one control tick (20 Hz) by a delta end-effector command."""
+        """Step the sim one control tick (20 Hz) by a delta or toward an absolute pose."""
         if self._env is None or self._obs is None:
             raise RuntimeError("LiberoRobot.reset() must be called before send_action().")
-        if action.mode != ControlMode.CARTESIAN_DELTA:
-            raise ValueError(f"LIBERO takes CARTESIAN_DELTA actions, got {action.mode}")
+        if action.mode not in self.action_modes:
+            raise ValueError(f"LIBERO takes CARTESIAN_DELTA or CARTESIAN actions, got {action.mode}")
         if self.ee_name not in action.ee_targets:
             raise ValueError(f"LIBERO action needs ee_targets[{self.ee_name!r}] "
                              f"(got {sorted(action.ee_targets)})")
         if self.ee_name not in action.gripper:
             raise ValueError(f"LIBERO action needs gripper[{self.ee_name!r}] "
                              f"(got {sorted(action.gripper)})")
-        delta = np.asarray(action.ee_targets[self.ee_name], dtype=np.float64).reshape(-1)
-        if delta.shape[0] != 6:
-            raise ValueError(f"ee_targets[{self.ee_name!r}] has {delta.shape[0]} dims, expected 6")
+        target = np.asarray(action.ee_targets[self.ee_name], dtype=np.float64).reshape(-1)
         grip = to_libero_gripper(action.gripper[self.ee_name], self.gripper_mode)
-        self._step(np.concatenate([delta, [grip]]).tolist())
+        if action.mode == ControlMode.CARTESIAN:
+            self._step_to_pose(target, grip)
+            return
+        if target.shape[0] != 6:
+            raise ValueError(f"ee_targets[{self.ee_name!r}] has {target.shape[0]} dims, expected 6")
+        self._step(np.concatenate([target, [grip]]).tolist())
+
+    def _step_to_pose(self, pose: np.ndarray, grip: float) -> None:
+        """One tick with the OSC goal set to the absolute ``pose`` (robot base, the
+        frame of ``ee_poses``), put in world first.
+
+        robosuite 1.4's OSC takes ``set_pos`` / ``set_ori`` in ``set_goal``; the
+        arm's ``control`` calls it with the (zero) delta, so for this one step
+        ``set_goal`` is wrapped to pass the pose, then restored.
+        """
+        if pose.shape[0] != 7:
+            raise ValueError(f"ee_targets[{self.ee_name!r}] has {pose.shape[0]} dims, expected 7 "
+                             "([x, y, z, qx, qy, qz, qw])")
+        if not np.all(np.isfinite(pose)):
+            raise ValueError(f"ee_targets[{self.ee_name!r}] is not finite: {pose.tolist()}")
+        set_pos, hand = self._to_world(pose[:3].copy(), quat_xyzw_to_mat(pose[3:]))
+        set_ori = hand @ _HAND_TO_SITE
+        ctrl = self._env.env.robots[0].controller
+        original = ctrl.set_goal
+        had_own = "set_goal" in ctrl.__dict__
+        own = ctrl.__dict__.get("set_goal")
+        called = []
+
+        def absolute_goal(arm_action: Any, *args: Any, **kwargs: Any) -> Any:
+            called.append(True)
+            return original(arm_action, set_pos=set_pos, set_ori=set_ori)
+
+        ctrl.set_goal = absolute_goal
+        try:
+            self._step([0.0] * 6 + [grip])
+        finally:
+            if had_own:
+                ctrl.set_goal = own
+            else:
+                del ctrl.set_goal
+        if not called:
+            raise RuntimeError("LIBERO's OSC controller was not asked for a goal this tick; "
+                               "the absolute pose was not applied")
 
     def _idle_step(self) -> None:
         """One tick with a zero delta and the last gripper command (the arm stays put)."""

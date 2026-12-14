@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import os
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from hirobot import Action, ControlMode
+from test_libero import FakeBaseSim, fake_arm
 
 from hibench import Policy, make_benchmark, run_benchmark
 from hibench.benchmarks.libero import LiberoRobot
@@ -27,6 +29,7 @@ class FakeEnv:
 
     def __init__(self, success_at=None):
         self.success_at = success_at
+        self.env = SimpleNamespace(robots=[fake_arm()], sim=FakeBaseSim())
         self.actions = []
         self.seeds = []
         self.init_states = []
