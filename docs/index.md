@@ -66,15 +66,14 @@ status are on its page in [Benchmarks](benchmarks/README.md).
 
 ## Install
 
-hiBench needs Python 3.9 or later and hiRobot 0.0.16 or later, which
-is not on PyPI, so install it from its repository first.
+hiBench needs Python 3.9 or later. It is on
+[PyPI](https://pypi.org/project/hibench/) and pulls in hiRobot 0.0.16 or later.
 
 ```bash
-pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
-git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
-pip install -e .                 # core: contracts, runner, CLI, the reach suite
-# extras: one per simulator suite (see docs/benchmarks/) · dev (pytest, ruff)
-pip install -e '.[dev]' && python -m pytest   # no simulator, GPU or network needed
+pip install hibench              # core: contracts, runner, CLI, the reach suite
+# extras: one per simulator suite (see docs/benchmarks/), e.g. pip install 'hibench[libero]'
+# from source: git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
+#              pip install -e '.[dev]' && python -m pytest   # no simulator, GPU or network needed
 ```
 
 For a simulator suite, `hibench setup <suite>` checks the machine, builds the

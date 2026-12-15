@@ -48,14 +48,13 @@ hiBench 按每个基准已发表的协议，评测一个机器人系统（**VLA 
 
 ## 安装
 
-hiBench 需要 Python 3.9 或更高版本，以及 hiRobot 0.0.16 或更高版本；hiRobot 不在 PyPI 上，先从它的仓库安装。
+hiBench 需要 Python 3.9 或更高版本。它已发布到 [PyPI](https://pypi.org/project/hibench/)，安装时会带上 hiRobot 0.0.16 或更高版本。
 
 ```bash
-pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
-git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
-pip install -e .                 # 核心：接口约定、runner、CLI、reach 套件
-# extras：每个仿真器套件一个（见 docs/benchmarks/）· dev（pytest、ruff）
-pip install -e '.[dev]' && python -m pytest   # 不需要仿真器、GPU 或网络
+pip install hibench              # 核心：接口约定、runner、CLI、reach 套件
+# extras：每个仿真器套件一个（见 docs/benchmarks/），例如 pip install 'hibench[libero]'
+# 从源码安装：git clone https://github.com/humanoidintelligence/hiBench.git && cd hiBench
+#             pip install -e '.[dev]' && python -m pytest   # 不需要仿真器、GPU 或网络
 ```
 
 仿真器套件用 `hibench setup <suite>`：检查机器、建套件的环境，最后跑一个很短的 `idle` 回合；`--check` 只报告缺什么

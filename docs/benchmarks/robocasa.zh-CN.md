@@ -66,7 +66,8 @@ Python 3.10，使用单独的环境。`robocasa` extra 中锁定的版本就是�
 - mujoco 3.2.6、numpy 1.26.4、gymnasium 1.0.0、mink 1.1.0、numba 0.58.1。
 
 按 robocasa-gr1-tabletop-tasks 的 README 安装它，把 robosuite 检出到 `a071383d` 并打上补丁，然后安装
-hiRobot 并执行 `pip install -e '.[robocasa]'`。这些任务还需要 robocasa 的资源文件
+hiRobot 并执行 `pip install -e '.[robocasa]'`。extra 只固定上面那些 PyPI 上的包，robocasa 和 robosuite 用检出目录里的。
+这些任务还需要 robocasa 的资源文件
 （`python robocasa/scripts/download_tabletop_assets.py -y`）。
 
 ## 冒烟测试

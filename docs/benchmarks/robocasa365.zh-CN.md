@@ -77,7 +77,8 @@ Python 3.11，独立环境。
 
 可以先用 `hibench install robocasa365 --dry-run` 看要执行哪些步骤。`hibench fetch robocasa365` 只重跑下载。
 
-手动安装：安装 hiRobot 并 `pip install -e '.[robocasa365]'`。任务还需 robocasa 的厨房资产（约 11 GB；
+手动安装：先从检出目录装 `5ce6643f` 的 robosuite 和 `e1e5355` 的 robocasa（`pip install -e`，robocasa 加
+`--no-deps`），再装 hiRobot 并 `pip install -e '.[robocasa365]'`。extra 只固定 PyPI 上的包。任务还需 robocasa 的厨房资产（约 11 GB；
 `python -m robocasa.scripts.download_kitchen_assets --type all`）。
 
 ## 冒烟运行

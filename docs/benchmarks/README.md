@@ -149,7 +149,7 @@ the suite's extra plus the steps on the suite's page:
 ```bash
 python<version from its page> -m venv .venv-<suite>   # or a conda env
 source .venv-<suite>/bin/activate
-pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
+pip install hirobot
 pip install -e '.[<suite>]'        # from the hiBench checkout
 # plus any step the suite's page lists (an upstream clone, asset download)
 ```

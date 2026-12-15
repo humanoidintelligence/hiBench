@@ -137,8 +137,10 @@ SimplerEnv, following vla-eval's `docker/Dockerfile.simpler` (Python 3.11):
    at `ef7a4d4f` and [SimplerEnv](https://github.com/simpler-env/SimplerEnv) at
    `4ab7178e`; `pip install -e` both (with `setuptools<70` and
    `scikit-build-core<0.10`).
-2. Install hiRobot and `pip install -e '.[vla_eval]'` (vla-eval at `b04a26b`,
-   numpy 1.24.4). vla-eval derives its version from git tags; for a shallow
+2. Install vla-eval at `b04a26b`
+   (`pip install 'vla-eval @ git+https://github.com/allenai/vla-evaluation-harness.git@b04a26b064cfb18d0fb751be5a9b5be5ed361184'`),
+   then hiRobot and `pip install -e '.[vla_eval]'` (numpy 1.24.4). The extra does
+   not install vla-eval. vla-eval derives its version from git tags; for a shallow
    clone, set `SETUPTOOLS_SCM_PRETEND_VERSION`.
 3. Point `MS2_REAL2SIM_ASSET_DIR` at `ManiSkill2_real2sim/data`, where the
    SimplerEnv scenes live.

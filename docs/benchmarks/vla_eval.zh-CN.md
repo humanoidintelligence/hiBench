@@ -108,7 +108,9 @@ D 上测试（`split=abc_d`，唯一的划分；run spec 会记录它）。
 1. 克隆 `ef7a4d4f` 的 [ManiSkill2_real2sim](https://github.com/simpler-env/ManiSkill2_real2sim) 和 `4ab7178e`
    的 [SimplerEnv](https://github.com/simpler-env/SimplerEnv)；对两者执行 `pip install -e`（配合
    `setuptools<70` 和 `scikit-build-core<0.10`）。
-2. 安装 hiRobot，然后 `pip install -e '.[vla_eval]'`（vla-eval 为 `b04a26b`，numpy 1.24.4）。vla-eval 从 git
+2. 安装 `b04a26b` 的 vla-eval
+   （`pip install 'vla-eval @ git+https://github.com/allenai/vla-evaluation-harness.git@b04a26b064cfb18d0fb751be5a9b5be5ed361184'`），
+   再安装 hiRobot，然后 `pip install -e '.[vla_eval]'`（numpy 1.24.4）。extra 不装 vla-eval。vla-eval 从 git
    tag 推导版本号；浅克隆时请设置 `SETUPTOOLS_SCM_PRETEND_VERSION`。
 3. 把 `MS2_REAL2SIM_ASSET_DIR` 指向 `ManiSkill2_real2sim/data`，SimplerEnv 的场景在那里。
 

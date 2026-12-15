@@ -9,6 +9,21 @@
 
 ## [未发布]
 
+## [0.0.4] - 2026-12-15
+
+### 新增
+
+- hiBench 已发布到 PyPI：`pip install hibench`；套件的 extra 用 `pip install 'hibench[<suite>]'`。hiRobot 也从 PyPI
+  一起装上。发布 GitHub Release 时，`.github/workflows/publish.yml` 会把包上传到 PyPI（Trusted Publishing）。
+
+### 变更
+
+- **不兼容：** `robocasa`、`robocasa365` 和 `vla_eval` 三个 extra 不再安装只能从 git 装的依赖，因为 PyPI 不收元数据里
+  有 git URL 的包。请先从这些库的仓库装好固定的提交：`robocasa` 和 `robocasa365` 要 robocasa 和 robosuite
+  （`hibench setup <suite>` 本来就会装），`vla_eval` 要 vla-eval。提交号和命令见各套件页面。
+- README、文档站和 `docs/benchmarks/` 里的安装命令改成 `pip install hibench` 和 `pip install hirobot`，不再从 git
+  装 hiRobot。
+
 ## [0.0.3] - 2026-12-14
 
 ### 新增
@@ -152,6 +167,7 @@
   和 `vla_eval`，每个都把自己的仿真器做成一个 extra，并有对着假仿真器的测试。目前都还没有模型基线。
 - **Policy**：内置的 `idle`，用来不接模型就检查一个套件。
 
+[0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.1

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hibench"
-version = "0.0.3"
+version = "0.0.4"
 description = "A unified benchmark layer for evaluating robot policies."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -219,9 +219,10 @@ adroit = ["gymnasium-robotics==1.4.2", "gymnasium==1.4.0", "mujoco==4.0.1"]
 # (`from mink.exceptions import TargetNotSet`, robocasa-gr1-tabletop-tasks issue #2),
 # which pip cannot apply: patch the checkout by hand. The tasks also need
 # robocasa's assets (robocasa/scripts/download_tabletop_assets.py -y).
+# robocasa and robosuite themselves are not in the extra: PyPI refuses a package
+# whose metadata names a git URL, so install both from their checkouts at the commits
+# above (hibench setup robocasa does it), then this extra.
 robocasa = [
-    "robocasa @ git+https://github.com/robocasa/robocasa-gr1-tabletop-tasks@4840e671596f93ca03651524b9f72ffb1aadfeff",
-    "robosuite @ git+https://github.com/ARISE-Initiative/robosuite@a071383d53568ab798eb315c0e95357911be922d",
     "mujoco==3.2.6",
     "numpy==1.26.4",
     "gymnasium==1.0.0",
@@ -263,10 +264,10 @@ locoman = [
 # from source at the pinned commits; robocasa's setup.py also pulls lerobot / tianshou
 # (dataset tooling the envs never import), so install robocasa --no-deps and list its
 # runtime deps here. The tasks also need robocasa's kitchen assets
-# (python -m robocasa.scripts.download_kitchen_assets).
+# (python -m robocasa.scripts.download_kitchen_assets). robosuite 5ce6643f and robocasa
+# e1e5355 are not in the extra (PyPI refuses git URLs in metadata): install them from
+# their checkouts (hibench setup robocasa365 does it), then this extra.
 robocasa365 = [
-    "robosuite @ git+https://github.com/ARISE-Initiative/robosuite@5ce6643f3092639d08f7b0f90ed1c6a84f50552c",
-    "robocasa @ git+https://github.com/robocasa/robocasa@e1e5355",
     "numpy==2.2.5",
     "numba==0.61.2",
     "scipy==1.15.3",
@@ -278,9 +279,10 @@ robocasa365 = [
 # in its own environment, then install this extra there. habitat-lab is not needed.
 vln_ce = ["fastdtw==0.3.4", "numpy<2"]
 # vla-evaluation-harness bridge; needs its own environment with the simulator of
-# the suite installed too (docs/benchmarks/vla_eval.md).
+# the suite installed too (docs/benchmarks/vla_eval.md). vla-eval itself is not in
+# the extra (PyPI refuses git URLs in metadata): install it from its repository at
+# b04a26b064cfb18d0fb751be5a9b5be5ed361184 first.
 vla_eval = [
-    "vla-eval @ git+https://github.com/allenai/vla-evaluation-harness.git@b04a26b064cfb18d0fb751be5a9b5be5ed361184",
     "numpy==1.24.4",
 ]
 

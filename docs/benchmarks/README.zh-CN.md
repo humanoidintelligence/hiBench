@@ -122,7 +122,7 @@ hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
 ```bash
 python<version from its page> -m venv .venv-<suite>   # 或一个 conda 环境
 source .venv-<suite>/bin/activate
-pip install 'hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git'
+pip install hirobot
 pip install -e '.[<suite>]'        # 在 hiBench 仓库目录下
 # 再加上套件页面列出的步骤（克隆上游仓库、下载资源）
 ```

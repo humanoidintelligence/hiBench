@@ -10,6 +10,24 @@ old scores of a suite incomparable bumps that benchmark's `version`.
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-15
+
+### Added
+
+- hiBench is on PyPI: `pip install hibench`, and `pip install 'hibench[<suite>]'` for a
+  suite's extra. hiRobot comes from PyPI with it. A published GitHub Release uploads the
+  package through `.github/workflows/publish.yml` (Trusted Publishing).
+
+### Changed
+
+- **Breaking:** the `robocasa`, `robocasa365` and `vla_eval` extras no longer install
+  their git-only dependencies, because PyPI refuses a package whose metadata names a git
+  URL. Install them from their repositories at the pinned commits first: robocasa and
+  robosuite for `robocasa` and `robocasa365` (`hibench setup <suite>` already does it), and
+  vla-eval for `vla_eval`. The suite pages list the commits and commands.
+- The install instructions in the READMEs, the docs site and `docs/benchmarks/` use
+  `pip install hibench` and `pip install hirobot` instead of installing hiRobot from git.
+
 ## [0.0.3] - 2026-12-14
 
 ### Added
@@ -221,6 +239,7 @@ Needs hiRobot 0.0.9 or later.
   with its simulator as an extra and tests against a fake simulator. None has a model baseline yet.
 - **Policies**: the built-in `idle`, for checking a suite without a model.
 
+[0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2
 [0.0.1]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.1

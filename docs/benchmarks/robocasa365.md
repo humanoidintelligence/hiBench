@@ -89,7 +89,9 @@ those of the tested environment:
 `hibench install robocasa365 --dry-run` lists the steps first.
 `hibench fetch robocasa365` reruns only the download.
 
-By hand: install hiRobot and `pip install -e '.[robocasa365]'`. The tasks also
+By hand: install robosuite at `5ce6643f` and robocasa at `e1e5355` from their
+checkouts (`pip install -e`, robocasa with `--no-deps`), then hiRobot and
+`pip install -e '.[robocasa365]'`. The extra pins only PyPI packages. The tasks also
 need robocasa's kitchen assets (about 11 GB;
 `python -m robocasa.scripts.download_kitchen_assets --type all`).
 

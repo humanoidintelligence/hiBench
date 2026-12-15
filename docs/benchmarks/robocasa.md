@@ -78,6 +78,8 @@ of the tested environment:
 
 Install robocasa-gr1-tabletop-tasks by its README, check robosuite out at
 `a071383d` and patch it, then install hiRobot and `pip install -e '.[robocasa]'`.
+The extra pins only the PyPI packages above: robocasa and robosuite come from
+their checkouts.
 The tasks also need robocasa's assets
 (`python robocasa/scripts/download_tabletop_assets.py -y`).
 
