@@ -185,7 +185,7 @@ hiBench/
 ## Quick start
 
 **Setup.** hiBench needs Python 3.9 or later. It is on
-[PyPI](https://pypi.org/project/hibench/) and pulls in hiRobot 0.0.16 or later.
+[PyPI](https://pypi.org/project/hibench/) and pulls in hiRobot 0.0.17 or later.
 
 ```bash
 pip install hibench              # core: contracts, runner, CLI, the reach suite

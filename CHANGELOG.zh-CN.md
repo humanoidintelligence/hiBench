@@ -9,6 +9,29 @@
 
 ## [未发布]
 
+## [0.0.5] - 2026-12-18
+
+### 变更
+
+- 需要 hiRobot 0.0.17 或更高版本（原来是 0.0.16）：`--monitor` 用的是其中的 `hirobot.record.live`。
+  不给 `--hirobot` 时，`hibench setup` 往套件环境里装 hiRobot v0.0.17。
+
+### 新增
+
+- `hibench run --monitor PATH.sock` 把运行实时推到本地 socket，供 hiUI 这类查看器使用：状态、相机画面和命令走 hiRobot 的
+  `hirobot.record.live`（`pip install 'hirobot[live]'`），另有 `run_start`、`episode_start`、`episode_end`、`run_end`
+  四种事件。不改变运行的身份。
+- `run_benchmark` 新增回调 `on_evaluator(evaluator, task)` 和 `on_episode_start(task, episode)`。
+- `hibench setup --json` 报告的每个 target 多了 `python`：环境里的 Python，环境建好前是 `null`。
+- 不给 `--prefix` / `--name` 时，`hibench setup` 和 `hibench status` 也会找你自己建的环境：`$HIBENCH_ENV_<SUITE>`
+  （conda 环境名或前缀路径），或者在 `$HIBENCH_HOME/conda/<suite>` 没有环境时，名叫 `hibench-<suite>` 的 conda
+  环境（`_` 写成 `-`）。找到的环境只检查、不改动。`hibench install` 不找。
+
+### 修复
+
+- `hibench run` 被 SIGTERM 停下时，现在和 Ctrl-C 一样关闭 evaluator、policy 和 episode 日志。两者都以退出码 130 结束，
+  打印 `interrupted`，不打 traceback。
+
 ## [0.0.4] - 2026-12-15
 
 ### 新增
@@ -167,6 +190,7 @@
   和 `vla_eval`，每个都把自己的仿真器做成一个 extra，并有对着假仿真器的测试。目前都还没有模型基线。
 - **Policy**：内置的 `idle`，用来不接模型就检查一个套件。
 
+[0.0.5]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2

@@ -90,6 +90,18 @@ Useful flags:
 - `--dry-run` prints each step without running it, and shows asset sizes.
 - `--prefix` or `--name` picks the conda environment. Pointed at an environment
   you built yourself, `setup` only checks it.
+- Without them, `setup` and `status` also find an environment you built:
+  `$HIBENCH_ENV_<SUITE>` (the suite in upper case, e.g. `HIBENCH_ENV_VLN_CE`) set
+  to a conda environment name or a prefix path; otherwise, when
+  `$HIBENCH_HOME/conda/<suite>` has no Python, a conda environment named
+  `hibench-<suite>` with `_` written as `-` (`hibench-libero-mem`), looked up in
+  `$CONDA_ENVS_PATH`, `<conda base>/envs` (from `$CONDA_EXE`) and
+  `~/anaconda3/envs`, `~/miniconda3/envs`, `~/miniforge3/envs`,
+  `~/mambaforge/envs`. A found environment is only checked, never changed: no
+  pip step, source or asset goes into it, and the report says
+  `found as conda env hibench-<suite>` (or `found as $HIBENCH_ENV_<SUITE>`).
+  `hibench install` never looks: it always builds into `$HIBENCH_HOME/conda/<suite>`
+  unless given `--prefix` / `--name`.
 - `--home` picks the install root.
 - `--hirobot "-e ../hiRobot"` installs hiRobot from a local checkout. The default
   is its pinned release.
@@ -114,8 +126,10 @@ The `--json` report has the format `hirobot setup` and `hiwbc.setup` use
 (not tried: `blocked_by` names what it waits for), `external` and `unknown`
 (could not tell; does not count as missing). Optional fields: `how` (the fix),
 `error` (why it failed), `auto` (`setup` can do it itself), `reason`. hiBench
-adds `path` and `activate` to each target and `home` and `system` (the machine
-as a whole) at the top.
+adds `path` (the environment's prefix, whether it exists or not), `python` (the
+absolute path of the environment's Python, `null` until it exists) and
+`activate` to each target, and `home` and `system` (the machine as a whole) at
+the top. A launcher runs a suite as `<python> -m hibench.cli run <suite> ...`.
 
 Each suite's manifest (`src/hibench/benchmarks/<suite>/install.toml`) lists the
 steps:

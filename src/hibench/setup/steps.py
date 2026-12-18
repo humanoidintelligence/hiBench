@@ -38,7 +38,7 @@ from hibench.setup.manifest import (
 from hibench.setup.shell import cmd_text, find_exe, log, output, passes, run
 
 #: hiRobot installed into a suite's environment unless ``--hirobot`` says otherwise.
-HIROBOT_SPEC = "hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git@v0.0.16"
+HIROBOT_SPEC = "hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git@v0.0.17"
 
 
 def home_dir(home: str | Path | None = None) -> Path:
@@ -52,15 +52,66 @@ class Target:
 
     home: Path
     prefix: Path
-    named: str = ""  # the env name when --name was given
+    named: str = ""  # the env name when --name was given or a named env was found
+    #: How :func:`target_for` found an environment the user built ("" when it did not
+    #: look or found none): such an environment is only checked, never changed.
+    found: str = ""
 
     @property
     def python(self) -> Path:
         return self.prefix / "bin" / "python"
 
 
+#: ``HIBENCH_ENV_<SUITE>`` (suite upper-cased) names a suite's environment: a prefix
+#: path, or the name of a conda environment.
+ENV_VAR_PREFIX = "HIBENCH_ENV_"
+
+
+def env_var(suite: str) -> str:
+    return ENV_VAR_PREFIX + suite.upper()
+
+
+def env_name(suite: str) -> str:
+    """The conda environment name hibench looks for: ``hibench-<suite>``, ``_`` as ``-``."""
+    return "hibench-" + suite.replace("_", "-")
+
+
+def named_env_dirs() -> list[Path]:
+    """Directories that may hold named conda environments, without running conda.
+
+    ``CONDA_ENVS_PATH``, ``<base>/envs`` of ``CONDA_EXE`` (``<base>/bin/conda``) and the
+    usual install places in the home directory, in that order.
+    """
+    dirs = [Path(p) for p in os.environ.get("CONDA_ENVS_PATH", "").split(os.pathsep) if p]
+    exe = os.environ.get("CONDA_EXE")
+    if exe:
+        dirs.append(Path(exe).resolve().parent.parent / "envs")
+    for base in ("anaconda3", "miniconda3", "miniforge3", "mambaforge"):
+        dirs.append(Path.home() / base / "envs")
+    seen: list[Path] = []
+    for d in dirs:
+        if d not in seen:
+            seen.append(d)
+    return seen
+
+
+def _named_env(name: str) -> Path | None:
+    for d in named_env_dirs():
+        if (d / name / "bin" / "python").is_file():
+            return d / name
+    return None
+
+
 def target_for(m: Manifest, home: Path, prefix: str | Path | None = None,
-               name: str | None = None) -> Target:
+               name: str | None = None, lookup: bool = False) -> Target:
+    """Where suite ``m``'s environment is.
+
+    ``--prefix`` / ``--name`` win. Otherwise ``$HIBENCH_HOME/conda/<suite>``; with
+    ``lookup`` (``setup`` and ``status``, never ``install``), an environment the user
+    built is used first when there is one: ``$HIBENCH_ENV_<SUITE>``, else, when
+    ``$HIBENCH_HOME/conda/<suite>`` has no Python, a conda environment named
+    ``hibench-<suite>`` (:func:`env_name`) in :func:`named_env_dirs`.
+    """
     if prefix and name:
         raise UsageError("give --prefix or --name, not both")
     if name:
@@ -69,7 +120,27 @@ def target_for(m: Manifest, home: Path, prefix: str | Path | None = None,
         return Target(home=home, prefix=conda_envs_dir() / name, named=name)
     if prefix:
         return Target(home=home, prefix=Path(prefix).expanduser().resolve())
-    return Target(home=home, prefix=home / "conda" / m.suite)
+    default = Target(home=home, prefix=home / "conda" / m.suite)
+    if not lookup:
+        return default
+    var = env_var(m.suite)
+    value = os.environ.get(var, "").strip()
+    if value:
+        if "/" in value:
+            return Target(home=home, prefix=Path(value).expanduser().resolve(),
+                          found=f"${var}")
+        where = _named_env(value)
+        if where is None:
+            raise UsageError(f"${var}={value}: no conda environment of that name in "
+                             + ", ".join(str(d) for d in named_env_dirs()))
+        return Target(home=home, prefix=where, named=value, found=f"${var}")
+    if default.python.is_file():
+        return default
+    where = _named_env(env_name(m.suite))
+    if where is not None:
+        return Target(home=home, prefix=where, named=env_name(m.suite),
+                      found=f"conda env {env_name(m.suite)}")
+    return default
 
 
 def conda_envs_dir() -> Path:

@@ -77,6 +77,13 @@ hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
 - `--no-smoke` 跳过 `setup` 最后的 `idle` 回合。
 - `--dry-run` 只打印每一步，不执行，并显示资源的大小。
 - `--prefix` 或 `--name` 指定 conda 环境。指向你自己建的环境时，`setup` 只检查它。
+- 不给这两个参数时，`setup` 和 `status` 也会找你自己建的环境：先看 `$HIBENCH_ENV_<SUITE>`（套件名大写，比如
+  `HIBENCH_ENV_VLN_CE`），值是 conda 环境名或前缀路径；没设这个变量、`$HIBENCH_HOME/conda/<suite>` 里又没有
+  Python 时，找名叫 `hibench-<suite>` 的 conda 环境（`_` 写成 `-`，比如 `hibench-libero-mem`），依次在
+  `$CONDA_ENVS_PATH`、`<conda base>/envs`（由 `$CONDA_EXE` 得出）和 `~/anaconda3/envs`、`~/miniconda3/envs`、
+  `~/miniforge3/envs`、`~/mambaforge/envs` 里找。找到的环境只检查、不改动：不往里装 pip 包、源码和资源，
+  报告里写 `found as conda env hibench-<suite>`（或 `found as $HIBENCH_ENV_<SUITE>`）。
+  `hibench install` 不找：没给 `--prefix` / `--name` 时，总是装进 `$HIBENCH_HOME/conda/<suite>`。
 - `--home` 指定安装根目录。
 - `--hirobot "-e ../hiRobot"` 从本地检出装 hiRobot，默认装固定的发布版本。
 - `--all` 处理所有有 manifest 的套件。
@@ -92,8 +99,9 @@ hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
 和 `items`。每个 item 有 `kind`（`system`、`env`、`model`、`data` 或 `smoke`）、`name`、`required` 和 `status`。
 `status` 取 `ok`、`missing`、`installed` / `downloaded`（本次装上的）、`failed`、`blocked`（没去试，`blocked_by`
 写着在等什么）、`external`、`unknown`（查不出来，不算缺）之一。可选字段：`how`（修法）、`error`（失败原因）、
-`auto`（`setup` 能自己补上）、`reason`。hiBench 在每个 target 里多给 `path` 和 `activate`，顶层多给 `home` 和
-`system`（整台机器的情况）。
+`auto`（`setup` 能自己补上）、`reason`。hiBench 在每个 target 里多给 `path`（环境前缀，建没建都给）、`python`
+（环境里 Python 的绝对路径，环境建好前是 `null`）和 `activate`，顶层多给 `home` 和 `system`（整台机器的情况）。
+别的程序要启动某个套件，用 `<python> -m hibench.cli run <suite> ...`。
 
 每个套件的 manifest（`src/hibench/benchmarks/<suite>/install.toml`）列出了安装步骤：
 

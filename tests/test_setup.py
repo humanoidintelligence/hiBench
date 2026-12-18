@@ -9,6 +9,7 @@ a recorder (the ``fake_tools`` fixture of ``test_install``). The smoke run is a 
 from __future__ import annotations
 
 import json
+import os
 import textwrap
 from pathlib import Path
 
@@ -516,6 +517,18 @@ def test_json_schema_is_shared(tmp_path, fake_tools, capsys, monkeypatch):
     assert names[:3] == ["gl:egl", "disk", "env"]
 
 
+def test_target_has_env_prefix_and_python(tmp_path, fake_tools):
+    """A launcher (hiUI) reads ``path`` and ``python`` to run a suite in its environment."""
+    m, home = _reach(tmp_path), tmp_path / "home"
+    before = su.setup([m], home, mode="check", probe=FakeProbe())["targets"][0]
+    t = ins.target_for(m, home)
+    assert before["path"] == str(t.prefix) and before["python"] is None
+    after = su.setup([m], home, mode="apply", smoke=False, probe=FakeProbe(),
+                     hibench="-e /x")["targets"][0]
+    assert after["path"] == str(t.prefix) and after["python"] == str(t.python)
+    assert Path(after["python"]).is_file()
+
+
 def test_statuses_are_the_shared_eight():
     assert rp.STATUSES == ("ok", "missing", "installed", "downloaded", "failed", "blocked",
                            "external", "unknown")
@@ -623,3 +636,101 @@ def test_yes_installs_without_asking(tmp_path, fake_tools, capfd, monkeypatch):
 def test_cli_check_and_dry_run_exclusive(capsys):
     with pytest.raises(SystemExit):
         main(["setup", "metaworld", "--check", "--dry-run"])
+
+
+# --------------------------------------------------------------------------- named envs
+
+
+def _fake_env(root: Path, name: str) -> Path:
+    """A conda-style env ``root/name`` whose ``bin/python`` is this Python (a venv)."""
+    import subprocess
+    import sys
+
+    prefix = root / name
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", "--system-site-packages",
+                    str(prefix)], check=True)
+    return prefix
+
+
+def test_env_name_and_var():
+    assert steps.env_name("libero_mem") == "hibench-libero-mem"
+    assert steps.env_name("reach") == "hibench-reach"
+    assert steps.env_var("vln_ce") == "HIBENCH_ENV_VLN_CE"
+
+
+def test_named_env_dirs_order(tmp_path, monkeypatch):
+    monkeypatch.undo()  # the real lookup, not the conftest's empty one
+    a, b = tmp_path / "a", tmp_path / "b"
+    monkeypatch.setenv("CONDA_ENVS_PATH", f"{a}{os.pathsep}{b}")
+    monkeypatch.setenv("CONDA_EXE", str(tmp_path / "base" / "bin" / "conda"))
+    dirs = steps.named_env_dirs()
+    assert dirs[:3] == [a, b, (tmp_path / "base" / "envs").resolve()]
+    assert len(dirs) == len(set(dirs))
+
+
+def test_setup_finds_a_named_conda_env(tmp_path, fake_tools, monkeypatch):
+    envs = tmp_path / "envs"
+    prefix = _fake_env(envs, "hibench-reach")
+    monkeypatch.setattr(steps, "named_env_dirs", lambda: [envs])
+    m, home = _reach(tmp_path), tmp_path / "home"
+    for mode in ("check", "apply"):
+        report = su.setup([m], home, mode=mode, smoke=False, probe=FakeProbe(),
+                          hibench="-e /x")
+        t = report["targets"][0]
+        assert t["path"] == str(prefix) and t["python"] == str(prefix / "bin" / "python")
+        assert t["activate"] == "conda activate hibench-reach"
+        st = _steps(report)
+        assert st["env/env"]["status"] == "ok"
+        assert "found as conda env hibench-reach" in st["env/env"]["reason"]
+        assert st["env/check"]["status"] == "ok"
+        assert st["data/assets"]["status"] == "unknown"  # not fetched into the user's env
+    assert _calls(fake_tools) == []  # apply built nothing and installed nothing
+    assert not (prefix / ".hibench").exists() and not (home / "conda").exists()
+
+
+def test_hibench_home_env_wins_over_a_named_one(tmp_path, fake_tools, monkeypatch):
+    envs = tmp_path / "envs"
+    _fake_env(envs, "hibench-reach")
+    monkeypatch.setattr(steps, "named_env_dirs", lambda: [envs])
+    m, home = _reach(tmp_path), tmp_path / "home"
+    own = _fake_env(home / "conda", "reach")
+    t = steps.target_for(m, home, lookup=True)
+    assert t.prefix == own and not t.found
+    assert steps.target_for(m, home).prefix == own  # install: never looks
+
+
+def test_env_var_names_the_env(tmp_path, fake_tools, monkeypatch):
+    envs = tmp_path / "envs"
+    other = _fake_env(envs, "my-reach")
+    monkeypatch.setattr(steps, "named_env_dirs", lambda: [envs])
+    m, home = _reach(tmp_path), tmp_path / "home"
+    _fake_env(home / "conda", "reach")  # the variable wins even over $HIBENCH_HOME's env
+    monkeypatch.setenv("HIBENCH_ENV_REACH", "my-reach")
+    t = steps.target_for(m, home, lookup=True)
+    assert (t.prefix, t.named, t.found) == (other, "my-reach", "$HIBENCH_ENV_REACH")
+    monkeypatch.setenv("HIBENCH_ENV_REACH", str(other))  # a path works too
+    assert steps.target_for(m, home, lookup=True).prefix == other.resolve()
+    monkeypatch.setenv("HIBENCH_ENV_REACH", "nope")
+    with pytest.raises(mf.UsageError, match="HIBENCH_ENV_REACH=nope"):
+        steps.target_for(m, home, lookup=True)
+    # --prefix / --name still win over everything
+    assert steps.target_for(m, home, str(tmp_path / "p"), lookup=True).prefix == tmp_path / "p"
+
+
+def test_install_ignores_named_envs(tmp_path, fake_tools, monkeypatch):
+    envs = tmp_path / "envs"
+    _fake_env(envs, "hibench-reach")
+    monkeypatch.setattr(steps, "named_env_dirs", lambda: [envs])
+    m, home = _reach(tmp_path), tmp_path / "home"
+    assert steps.target_for(m, home).prefix == home / "conda" / "reach"
+
+
+def test_status_agrees_with_setup(tmp_path, fake_tools, monkeypatch, capsys):
+    envs = tmp_path / "envs"
+    prefix = _fake_env(envs, "hibench-reach")
+    monkeypatch.setattr(steps, "named_env_dirs", lambda: [envs])
+    m, home = _reach(tmp_path), tmp_path / "home"
+    lines, good = ins.status_lines(m, home)
+    text = "\n".join(lines)
+    assert str(prefix) in text and "found as conda env hibench-reach" in text
+    assert good and "-> ready" in lines[0] and "conda activate hibench-reach" in text

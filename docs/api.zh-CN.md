@@ -272,7 +272,8 @@ policy 也可以按类所在的位置指定，不用注册（`get_policy`、`mak
 
 ```python
 run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
-              continue_on_error=False, on_episode=None, meta=None, done=()) -> SuiteResult
+              continue_on_error=False, on_episode=None, meta=None, done=(),
+              on_evaluator=None, on_episode_start=None) -> SuiteResult
 ```
 
 | 参数 | 含义 |
@@ -284,6 +285,8 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | `on_episode` | 每个 episode 之后以 `(task, record)` 调用，例如一个 `EpisodeLog` |
 | `meta` | 写入结果 `meta` 的额外条目 |
 | `done` | 已经运行过的 episode（续跑的日志）。它们的 `(task_id, trial)` 对会被跳过并保留在结果中；所有试验都已完成的任务根本不会构建 |
+| `on_evaluator` | 每个要运行的任务调用一次，参数 `(evaluator, task)`：在它的 `Evaluator` 建好之后、第一个 episode 之前。例如挂一个 listener（`--monitor` 在这里绑定实时 monitor） |
+| `on_episode_start` | 每个由 policy 运行的 episode 开始前（`begin` 之后）以 `(task, episode)` 调用；`done` 里的不调用 |
 
 调用顺序：`policy.setup()`；每个任务，`make_robot(task)`（或 `policy.robot()`）包装进一个 `Evaluator`；
 每次试验，`begin` → `policy.rollout` → `finish` → `judge` → `episode_metrics`；然后每个任务调用 `close()`，
@@ -434,6 +437,31 @@ hibench status [SUITE ...]                     # 装了什么
 | `--out X.json` | 写入汇总 JSON（`SuiteResult.to_dict()`） |
 | `--episodes P.jsonl` | episode 日志；配合 `--out X.json` 时默认为 `X.episodes.jsonl` |
 | `--resume` | 继续同一次运行的 episode 日志，跳过已记录的 episode。不加此选项时，已存在的非空日志会报错：不追加也不覆盖任何内容 |
+| `--monitor PATH.sock` | 把运行实时推到一个本地 AF_UNIX socket，供 hiUI 这类查看器使用。需要 `pip install 'hirobot[live]'`。默认关闭，不进 `spec` 和 `meta`：加不加它是同一次运行（续跑和合并不受影响）。见[实时 monitor](#实时-monitor) |
 
 `run` 每个 episode 打印一行，然后打印每个任务的成功率及其 95% 区间、每个报告分组，以及套件的微平均和宏平均（或
 `partial (k/n tasks complete)`）。`merge --wall-s` 记录整个运行的墙钟时间和每小时 episode 数。
+
+`hibench run` 被 Ctrl-C（SIGINT）或 SIGTERM 停下时，会关闭 evaluator、调用 `policy.teardown()`、关闭 episode
+日志和 monitor，打印 `hibench run: interrupted`，退出码 130。正在跑的那个 episode 不写进日志（`--resume` 会重跑
+它），`--out` 也不写。
+
+### 实时 monitor
+
+通道是 hiRobot 的 `hirobot.record.live`：每次运行一个 `LiveMonitor`，绑定到每个任务的 evaluator 上。socket
+（权限 0600，父目录 0700，结束时删除）、线上格式（每行一个 JSON 对象，`{"type": ..., "t": ...}`）以及 `hello`、
+`state`、`frame`、`command` 消息都归 hiRobot，见 hiRobot 的文档。路径要短于平台的 socket 上限（Linux 108 字节，
+macOS 104 字节）；别的进程正在监听的路径会报错。
+
+monitor 只转发 policy 自己读到和发出的东西：policy 调 `get_observation()` 时才有状态和相机帧，不会为查看器另外
+渲染。内置的 `idle` 在笛卡尔臂上只调 `idle_step()`，所以只有事件，没有状态和画面。monitor 的 `step` 数的是被接受的
+`send_action`；evaluator 的步数（把 `idle_step()` 也算进去）看 `episode_end.record.steps`。
+
+hiBench 只加四种 `{"type": "event", "kind": ...}` 消息：
+
+| `kind` | 字段 |
+|---|---|
+| `run_start` | `run_id`（`host:started`）、`benchmark`、`policy`、`tasks`（本次运行的任务 id）、`meta`（本次运行的 `meta`，和 episode 日志首行相同） |
+| `episode_start` | `task_id`、`trial`、`seed`、`instruction`、`max_steps`、`max_wall_s` |
+| `episode_end` | `record`：`EpisodeRecord`，和 episode 日志里的一样 |
+| `run_end` | `summary`（`SuiteResult.summary()`，中断时为 `null`）、`interrupted` |

@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import sys
+import threading
 from typing import Any
 
 from hibench.episodes import EpisodeLog, check_resumable, read_episodes
@@ -89,25 +91,72 @@ def _cmd_run(args: argparse.Namespace) -> int:
             raise SystemExit(str(exc)) from None
         print(f"resuming {episodes_path}: {len(done)} episodes already done", flush=True)
 
-    def on_episode(task, rec) -> None:
-        report(task, rec)
-        if log is not None:
-            log(task, rec)
+    mon = None
+    if args.monitor:
+        from hibench.monitor import RunMonitor
 
-    log = EpisodeLog(episodes_path, meta) if episodes_path else None
+        mon = RunMonitor(args.monitor)
+
+    def on_episode(task, rec) -> None:
+        if log is not None:  # first, so a printed episode is always in the log
+            log(task, rec)
+        report(task, rec)
+        if mon is not None:
+            mon.on_episode(task, rec)
+
+    log = None
     try:
-        result = run_benchmark(bench, policy, task_ids=task_ids, trials=args.trials,
-                               max_steps=args.max_steps,
-                               continue_on_error=args.continue_on_error,
-                               on_episode=on_episode, done=done)
+        with _sigterm_as_interrupt():
+            log = EpisodeLog(episodes_path, meta) if episodes_path else None
+            if mon is not None:
+                mon.run_start(meta)
+            try:
+                result = run_benchmark(
+                    bench, policy, task_ids=task_ids, trials=args.trials,
+                    max_steps=args.max_steps, continue_on_error=args.continue_on_error,
+                    on_episode=on_episode, done=done,
+                    on_evaluator=mon.on_evaluator if mon else None,
+                    on_episode_start=mon.on_episode_start if mon else None)
+            except KeyboardInterrupt:
+                if mon is not None:
+                    mon.run_end(None, interrupted=True)
+                raise
+            if mon is not None:
+                mon.run_end(result.summary(), interrupted=False)
     finally:
         if log is not None:
             log.close()
+        if mon is not None:
+            mon.close()
     _print_summary(result)
     if args.out:
         with open(args.out, "w") as f:
             json.dump(result.to_dict(), f, indent=2)
     return 0
+
+
+class _sigterm_as_interrupt:
+    """Within the block, SIGTERM raises :class:`KeyboardInterrupt` like Ctrl-C does.
+
+    So a run stopped by a launcher (``kill``, a viewer's stop button) closes its
+    evaluator, the policy and the episode log the same way. Main thread only; the
+    previous handler is restored on exit.
+    """
+
+    def __enter__(self):
+        self._old = None
+        if threading.current_thread() is threading.main_thread():
+            self._old = signal.signal(signal.SIGTERM, self._raise)
+        return self
+
+    def __exit__(self, *exc):
+        if self._old is not None:
+            signal.signal(signal.SIGTERM, self._old)
+        return False
+
+    @staticmethod
+    def _raise(signum, frame):
+        raise KeyboardInterrupt
 
 
 def _cmd_merge(args: argparse.Namespace) -> int:
@@ -187,6 +236,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "(default with --out X.json: X.episodes.jsonl)")
     p.add_argument("--resume", action="store_true",
                    help="continue the --episodes log of the same run, skipping recorded episodes")
+    p.add_argument("--monitor", default=None, metavar="PATH.sock",
+                   help="stream live state, camera frames and episode events to this local "
+                        "socket for a viewer such as hiUI (needs hirobot[live]); does not "
+                        "change the run's identity")
     p.set_defaults(func=_cmd_run)
 
     p = sub.add_parser("merge", help="merge summaries of workers that split a suite")
@@ -340,9 +393,17 @@ def _cmd_status(args: argparse.Namespace) -> int:
         return 1
 
 
+#: Exit code of ``hibench run`` stopped by SIGINT (Ctrl-C) or SIGTERM: 128 + SIGINT.
+EXIT_INTERRUPTED = 130
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print(f"hibench {args.command}: interrupted", file=sys.stderr)
+        return EXIT_INTERRUPTED
 
 
 if __name__ == "__main__":

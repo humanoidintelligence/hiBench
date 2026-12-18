@@ -312,8 +312,9 @@ def setup_suite(m: Manifest, home: Path, facts: Facts, mode: str, smoke: bool,
                 prefix: str | None = None, name: str | None = None,
                 hirobot: str | None = None, hibench: str | None = None,
                 quiet: bool = False) -> SuiteReport:
-    t = target_for(m, home, prefix, name)
+    t = target_for(m, home, prefix, name, lookup=True)
     rep = SuiteReport(m.suite, str(t.prefix), activate_hint(t), mode)
+    rep.python = str(t.python) if t.python.is_file() else None
 
     def record(step: str, status: str, reason: str, fix: str) -> None:
         kind, short = step_name(step, t)
@@ -334,7 +335,8 @@ def setup_suite(m: Manifest, home: Path, facts: Facts, mode: str, smoke: bool,
         rep.add("smoke", "smoke", "blocked", "a system requirement is missing", blocked_by=hard)
         return rep
     plan = Plan(dry_run=mode != "apply", record=record, quiet=quiet)
-    adopted = _adopted(t, bool(prefix or name))
+    # A found environment is the user's even if `hibench install --name` built it: only check it.
+    adopted = (bool(t.found) and t.python.is_file()) or _adopted(t, bool(prefix or name))
     env = step_env(t, m)
     try:
         if not m.auto and not t.python.is_file():
@@ -342,7 +344,8 @@ def setup_suite(m: Manifest, home: Path, facts: Facts, mode: str, smoke: bool,
                     f"follow {m.docs}, then: hibench setup {m.suite} --prefix <env>")
         elif not m.auto or adopted:
             env = adopted_env(m, t)
-            rep.add("env", "env", "ok", f"{t.prefix} (built by hand; only checked)")
+            how = f", found as {t.found}" if t.found else ""
+            rep.add("env", "env", "ok", f"{t.prefix} (built by hand{how}; only checked)")
         else:
             env = env_steps(m, t, plan, hirobot, hibench)
         checked = _env_check(m, t, env, mode, rep)
@@ -351,6 +354,7 @@ def setup_suite(m: Manifest, home: Path, facts: Facts, mode: str, smoke: bool,
     except InstallError as exc:
         plan._pending = {}
         rep.add("env", "install", "failed", str(exc))
+        rep.python = str(t.python) if t.python.is_file() else None
         rep.add("smoke", "smoke", "blocked", "an earlier step failed", blocked_by=["install"])
         return rep
     if not smoke:
@@ -366,6 +370,7 @@ def setup_suite(m: Manifest, home: Path, facts: Facts, mode: str, smoke: bool,
                 blocked_by=[i.name for i in rep.not_ready()] or ["env"])
     else:
         rep.items.append(run_smoke(m, t, env, quiet=quiet, keep=mode == "apply"))
+    rep.python = str(t.python) if t.python.is_file() else None  # after apply, which may build it
     return rep
 
 

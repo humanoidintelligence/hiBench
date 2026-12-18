@@ -31,6 +31,13 @@ logger = logging.getLogger(__name__)
 #: Called after every episode with ``(task, record)``, e.g. to print progress.
 EpisodeCallback = Callable[[Task, EpisodeRecord], None]
 
+#: Called with ``(evaluator, task)`` once a task's evaluator is built, before its first
+#: episode, e.g. to watch it (``hibench run --monitor`` binds a live monitor here).
+EvaluatorCallback = Callable[[Evaluator, Task], None]
+
+#: Called with ``(task, episode)`` just before the policy runs an episode.
+EpisodeStartCallback = Callable[[Task, Episode], None]
+
 
 def parse_task_ids(spec: str) -> list[int] | None:
     """``"0,3,5-9"`` -> ``[0, 3, 5, 6, 7, 8, 9]``; empty means every task (``None``)."""
@@ -167,6 +174,8 @@ def run_benchmark(
     on_episode: EpisodeCallback | None = None,
     meta: dict[str, Any] | None = None,
     done: Sequence[EpisodeRecord] = (),
+    on_evaluator: EvaluatorCallback | None = None,
+    on_episode_start: EpisodeStartCallback | None = None,
 ) -> SuiteResult:
     """Evaluate ``policy`` on ``benchmark``.
 
@@ -194,6 +203,10 @@ def run_benchmark(
             skipped and the records kept in the result; a task with every
             trial done is not built at all. Records outside the selected
             tasks and trials are ignored.
+        on_evaluator: Called with ``(evaluator, task)`` once per task that runs,
+            after its evaluator is built and before its first episode.
+        on_episode_start: Called with ``(task, episode)`` before each episode
+            the policy runs; not called for ``done``.
     """
     selected = benchmark.tasks()
     if task_ids is not None:
@@ -211,7 +224,8 @@ def run_benchmark(
         for task in selected:
             result.tasks.append(_run_task(benchmark, policy, task, trials, max_steps,
                                           continue_on_error, on_episode, result,
-                                          prior.get(task.task_id, {})))
+                                          prior.get(task.task_id, {}), on_evaluator,
+                                          on_episode_start))
     finally:
         policy.teardown()
     result.meta["finished"] = _now()
@@ -228,6 +242,8 @@ def _run_task(
     on_episode: EpisodeCallback | None,
     result: SuiteResult,
     prior: dict[int, EpisodeRecord],
+    on_evaluator: EvaluatorCallback | None = None,
+    on_episode_start: EpisodeStartCallback | None = None,
 ) -> TaskResult:
     n_trials = trials if trials is not None else task.trials
     kept = [prior[i] for i in range(n_trials) if i in prior]
@@ -242,6 +258,8 @@ def _run_task(
     body = benchmark.make_robot(task) if owned else policy.robot()
     evaluator = Evaluator(body, stop_on_success=benchmark.stop_on_success, owns_body=owned)
     try:
+        if on_evaluator is not None:
+            on_evaluator(evaluator, task)
         for trial in todo:
             episode = Episode(
                 benchmark=benchmark.name,
@@ -254,6 +272,8 @@ def _run_task(
             # The last trial that runs, not the protocol's last: with the final
             # trials already done, the policy's disconnect must still be real.
             evaluator.begin(episode, last=trial == todo[-1])
+            if on_episode_start is not None:
+                on_episode_start(task, episode)
             report, error = None, ""
             try:
                 report = policy.rollout(evaluator, episode)

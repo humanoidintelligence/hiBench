@@ -10,6 +10,33 @@ old scores of a suite incomparable bumps that benchmark's `version`.
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-18
+
+### Changed
+
+- Needs hiRobot 0.0.17 or later (was 0.0.16): `--monitor` uses its `hirobot.record.live`.
+  `hibench setup` installs hiRobot v0.0.17 into a suite's environment unless `--hirobot` says otherwise.
+
+### Added
+
+- `hibench run --monitor PATH.sock` streams a run live to a local socket for a viewer
+  such as hiUI: state, camera frames and commands through hiRobot's
+  `hirobot.record.live` (`pip install 'hirobot[live]'`), plus the events `run_start`,
+  `episode_start`, `episode_end` and `run_end`. It does not change the run's identity.
+- `run_benchmark` takes `on_evaluator(evaluator, task)` and `on_episode_start(task, episode)`
+  callbacks.
+- The `hibench setup --json` report gives each target's `python`: the environment's Python,
+  `null` until the environment exists.
+- `hibench setup` and `hibench status` find an environment you built yourself without
+  `--prefix` / `--name`: `$HIBENCH_ENV_<SUITE>` (a conda environment name or a prefix), or a
+  conda environment named `hibench-<suite>` (`_` written as `-`) when `$HIBENCH_HOME/conda/<suite>`
+  has none. A found environment is only checked, never changed. `hibench install` does not look.
+
+### Fixed
+
+- `hibench run` stopped by SIGTERM now closes the evaluator, the policy and the episode log
+  like Ctrl-C does. Both exit with code 130 and print `interrupted` without a traceback.
+
 ## [0.0.4] - 2026-12-15
 
 ### Added
@@ -239,6 +266,7 @@ Needs hiRobot 0.0.9 or later.
   with its simulator as an extra and tests against a fake simulator. None has a model baseline yet.
 - **Policies**: the built-in `idle`, for checking a suite without a model.
 
+[0.0.5]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3
 [0.0.2]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.2

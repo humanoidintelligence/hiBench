@@ -69,3 +69,15 @@ def fake_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
     monkeypatch.setattr(steps, "pip_cmd", pip_cmd)
     return log
+
+
+@pytest.fixture(autouse=True)
+def _no_named_envs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep this machine's conda environments (``~/anaconda3/envs/hibench-*``) out of the
+    tests: setup and status would find them. A test that wants named envs sets its own."""
+    import os
+
+    monkeypatch.setattr(steps, "named_env_dirs", list)
+    for key in list(os.environ):
+        if key.startswith(steps.ENV_VAR_PREFIX):
+            monkeypatch.delenv(key)

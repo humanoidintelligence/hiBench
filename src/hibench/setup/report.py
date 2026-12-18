@@ -97,6 +97,8 @@ class SuiteReport:
     activate: str
     mode: str = "check"
     items: list[Item] = field(default_factory=list)
+    #: The environment's Python (absolute path) once it exists, else ``None``.
+    python: str | None = None
 
     @property
     def ready(self) -> bool:
@@ -117,7 +119,7 @@ class SuiteReport:
     def to_dict(self) -> dict[str, Any]:
         return {"target": self.suite, "kind": "suite", "ready": self.ready,
                 "items": [i.to_dict() for i in self.items],
-                "path": self.prefix, "activate": self.activate}
+                "path": self.prefix, "python": self.python, "activate": self.activate}
 
 
 def exit_code(report: dict[str, Any]) -> int:

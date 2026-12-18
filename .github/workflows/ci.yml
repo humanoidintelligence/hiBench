@@ -36,13 +36,13 @@ jobs:
         python: ["3.10", "3.11", "3.12"]
         os: [ubuntu-latest]
         # Newest hiRobot tag, which is also the oldest pyproject.toml allows
-        # (hirobot>=0.0.16). When hiRobot tags a newer version, add it here
-        # and keep v0.0.16.
-        hirobot: [v0.0.16]
+        # (hirobot>=0.0.17). When hiRobot tags a newer version, add it here
+        # and keep v0.0.17.
+        hirobot: [v0.0.17]
         include:
           # Oldest Python that pyproject.toml allows (requires-python >=3.9).
           # setup-python has no 3.9 build for ubuntu-latest, so 3.9 runs on 24.04.
-          - {python: "3.9", os: ubuntu-24.04, hirobot: v0.0.16}
+          - {python: "3.9", os: ubuntu-24.04, hirobot: v0.0.17}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

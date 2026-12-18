@@ -98,8 +98,9 @@ def fetch(manifests: Iterable[Manifest], home: Path, prefix: str | None = None,
 
 def status_lines(m: Manifest, home: Path, prefix: str | None = None,
                  name: str | None = None) -> tuple[list[str], bool]:
-    t = target_for(m, home, prefix, name)
-    lines = [f"{m.suite}  (Python {m.python}, {t.prefix})"]
+    t = target_for(m, home, prefix, name, lookup=True)
+    lines = [f"{m.suite}  (Python {m.python}, {t.prefix}"
+             + (f", found as {t.found})" if t.found else ")")]
     ok = "ok"
     have = python_version(t.python) if t.python.is_file() else None
     good = have == m.python
@@ -108,19 +109,28 @@ def status_lines(m: Manifest, home: Path, prefix: str | None = None,
     if not good:
         lines[0] += "  -> not installed"
         return lines, False
-    env = step_env(t, m)
-    for src in m.sources:
+    if t.found:  # built by the user, as setup sees it: only the manual steps and the check
+        from hibench.setup.suite import adopted_env
+
+        env = adopted_env(m, t)
+        lines.append("  sources / assets / build  not checked (an environment hibench did "
+                     "not build)")
+        sources, assets, builds = [], [], []
+    else:
+        env = step_env(t, m)
+        sources, assets, builds = m.sources, m.assets, m.build
+    for src in sources:
         head = source_head(source_dir(src, home))
         ready = head == src.commit
         good &= ready
         state = ok if ready else ("missing" if head is None else f"at {head[:12]}")
         lines.append(f"  source {src.name:<17} {state:<8} {src.commit[:12]}")
-    for s in m.assets:
+    for s in assets:
         ready = manual_met(s, m, t, env)
         good &= ready
         size = f" ({s.size})" if s.size else ""
         lines.append(f"  assets {s.name:<17} {ok if ready else 'missing':<8}{size}")
-    for s in m.build:
+    for s in builds:
         ready = manual_met(s, m, t, env)
         good &= ready
         lines.append(f"  build {s.name:<18} {ok if ready else 'missing'}")

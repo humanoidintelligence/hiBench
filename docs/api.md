@@ -311,7 +311,8 @@ with `hirobot[mcp]`).
 
 ```python
 run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
-              continue_on_error=False, on_episode=None, meta=None, done=()) -> SuiteResult
+              continue_on_error=False, on_episode=None, meta=None, done=(),
+              on_evaluator=None, on_episode_start=None) -> SuiteResult
 ```
 
 | Argument | Meaning |
@@ -323,6 +324,8 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | `on_episode` | Called after each episode with `(task, record)`, e.g. an `EpisodeLog` |
 | `meta` | Extra entries for the result's `meta` |
 | `done` | Episodes already run (a resumed log). Their `(task_id, trial)` pairs are skipped and kept in the result; a task with every trial done is not built at all |
+| `on_evaluator` | Called with `(evaluator, task)` once per task that runs, after its `Evaluator` is built and before its first episode, e.g. to attach a listener (`--monitor` binds its live monitor here) |
+| `on_episode_start` | Called with `(task, episode)` before each episode the policy runs (after `begin`); not called for `done` |
 
 Order of calls: `policy.setup()`; per task, `make_robot(task)` (or
 `policy.robot()`) wrapped in one `Evaluator`; per trial, `begin` →
@@ -485,8 +488,39 @@ hibench status [SUITE ...]                     # what is installed
 | `--out X.json` | Write the summary JSON (`SuiteResult.to_dict()`) |
 | `--episodes P.jsonl` | Episode log; default `X.episodes.jsonl` with `--out X.json` |
 | `--resume` | Continue the episode log of the same run, skipping recorded episodes. Without it, an existing non-empty log is an error: nothing is appended or overwritten |
+| `--monitor PATH.sock` | Stream the run live to a local AF_UNIX socket for a viewer such as hiUI. Needs `pip install 'hirobot[live]'`. Off by default and outside `spec` and `meta`: a run with it is the same run (resume and merge are unchanged). See [Live monitor](#live-monitor) |
 
 `run` prints one line per episode, then each task's rate with its 95% interval,
 each report group, and the suite's micro and macro averages (or
 `partial (k/n tasks complete)`). `merge --wall-s` records the wall time of the
 whole run and its episodes per hour.
+
+`hibench run` stopped by Ctrl-C (SIGINT) or SIGTERM closes the evaluator, calls
+`policy.teardown()`, closes the episode log and the monitor, prints
+`hibench run: interrupted` and exits with code 130. The episode that was running
+is not logged (`--resume` runs it again) and `--out` is not written.
+
+### Live monitor
+
+The channel is hiRobot's `hirobot.record.live`: one `LiveMonitor` per run, bound
+to each task's evaluator. It owns the socket (0600, parent directory 0700, removed
+at the end), the wire format (one JSON object per line, `{"type": ..., "t": ...}`)
+and the `hello`, `state`, `frame` and `command` messages; see hiRobot's
+documentation. The path must be shorter than the platform's socket limit (108
+bytes on Linux, 104 on macOS); a path another process listens on is an error.
+
+The monitor forwards what the policy itself reads and sends: a state or camera
+frame goes out when the policy calls `get_observation()`, nothing is rendered for
+the viewer. The built-in `idle` policy on a Cartesian arm only calls `idle_step()`,
+so it shows events but no state or frames. The monitor's `step` counts accepted
+`send_action` calls; the evaluator's step count (which includes `idle_step()`) is
+`episode_end.record.steps`.
+
+hiBench adds four `{"type": "event", "kind": ...}` messages:
+
+| `kind` | Fields |
+|---|---|
+| `run_start` | `run_id` (`host:started`), `benchmark`, `policy`, `tasks` (the task ids this run covers), `meta` (the run's `meta`, as in the episode log's header) |
+| `episode_start` | `task_id`, `trial`, `seed`, `instruction`, `max_steps`, `max_wall_s` |
+| `episode_end` | `record`: the `EpisodeRecord`, as in the episode log |
+| `run_end` | `summary` (`SuiteResult.summary()`, `null` when interrupted), `interrupted` |
