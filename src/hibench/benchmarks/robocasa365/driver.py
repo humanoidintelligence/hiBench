@@ -85,6 +85,7 @@ from hirobot import (
 )
 
 from hibench.benchmarks._gripper import gripper_mode
+from hibench.benchmarks._scene import scene_mjcf, scene_qpos
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,14 @@ class RoboCasa365Robot(Robot):
         return gym.make(f"robocasa/{self.task_name}", split=self.split,
                         enable_render=True, camera_widths=self.resolution,
                         camera_heights=self.resolution, seed=seed)
+
+    # Private: for a viewer (``--monitor``) only; the evaluator never forwards them.
+
+    def _scene_mjcf(self) -> str | None:
+        return scene_mjcf(self._env) if self._env is not None else None
+
+    def _scene_qpos(self) -> list[float] | None:
+        return scene_qpos(self._env) if self._env is not None else None
 
     def connect(self) -> None:
         """No persistent connection: the env is built per episode in :meth:`reset`."""

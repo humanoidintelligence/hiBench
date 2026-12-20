@@ -38,7 +38,7 @@ from hibench.setup.manifest import (
 from hibench.setup.shell import cmd_text, find_exe, log, output, passes, run
 
 #: hiRobot installed into a suite's environment unless ``--hirobot`` says otherwise.
-HIROBOT_SPEC = "hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git@v0.0.17"
+HIROBOT_SPEC = "hirobot @ git+https://github.com/humanoidintelligence/hiRobot.git@v0.0.18"
 
 
 def home_dir(home: str | Path | None = None) -> Path:

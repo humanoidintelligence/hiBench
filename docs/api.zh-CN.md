@@ -273,28 +273,48 @@ policy 也可以按类所在的位置指定，不用注册（`get_policy`、`mak
 ```python
 run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
               continue_on_error=False, on_episode=None, meta=None, done=(),
-              on_evaluator=None, on_episode_start=None) -> SuiteResult
+              on_evaluator=None, on_episode_start=None, first_trial=0,
+              track="standard") -> SuiteResult
 ```
 
 | 参数 | 含义 |
 |---|---|
 | `task_ids` | 要运行的任务；`None` 运行全部。每个 worker 传入一个切片，再[合并](#合并-worker)结果 |
 | `trials` | 每个任务的 episode 数；`None` 使用各任务的 `trials` |
-| `max_steps` | 覆盖步数预算；`None` 使用 `Benchmark.max_steps(task)` |
+| `max_steps` | 覆盖步数预算，两个赛道都适用；`None` 使用 `Benchmark.max_steps(task)` 乘以赛道的倍数 |
 | `continue_on_error` | 把 policy 抛异常的 episode 记为失败（`ended = "error"`）并继续。默认关闭，这样模型服务器挂掉时运行会停止，而不是记一串零分 |
 | `on_episode` | 每个 episode 之后以 `(task, record)` 调用，例如一个 `EpisodeLog` |
 | `meta` | 写入结果 `meta` 的额外条目 |
 | `done` | 已经运行过的 episode（续跑的日志）。它们的 `(task_id, trial)` 对会被跳过并保留在结果中；所有试验都已完成的任务根本不会构建 |
 | `on_evaluator` | 每个要运行的任务调用一次，参数 `(evaluator, task)`：在它的 `Evaluator` 建好之后、第一个 episode 之前。例如挂一个 listener（`--monitor` 在这里绑定实时 monitor） |
 | `on_episode_start` | 每个由 policy 运行的 episode 开始前（`begin` 之后）以 `(task, episode)` 调用；`done` 里的不调用 |
+| `first_trial` | 每个任务从第几个 trial 开始，每个 trial 用评测协议给它的种子 |
+| `track` | 评测赛道，见[赛道](#赛道)。`"agent"` 给每个 episode 套件步数预算的 3 倍 |
 
 调用顺序：`policy.setup()`；每个任务，`make_robot(task)`（或 `policy.robot()`）包装进一个 `Evaluator`；
 每次试验，`begin` → `policy.rollout` → `finish` → `judge` → `episode_metrics`；然后每个任务调用 `close()`，
 最后调用 `policy.teardown()`。
 
-`run_spec(benchmark, policy, *, trials=None, max_steps=None)` 返回决定两次运行是否为同一次运行的内容：基准名字和
-`version`、基准选项、policy 名字和选项，以及 `trials` / `max_steps` 覆盖值。`run_meta(...)` 再加上切片和环境，
-见[结果](#结果)。
+`run_spec(benchmark, policy, *, trials=None, max_steps=None, track="standard")` 返回决定两次运行是否为同一次运行的
+内容：基准名字和 `version`、基准选项、policy 名字和选项、`trials` / `max_steps` 覆盖值，agent 赛道上还有 `track` 和
+`step_factor`。`run_meta(...)` 再加上切片和环境，见[结果](#结果)。
+
+### 赛道
+
+赛道是给某一类 policy 的步数预算。所有赛道的任务、种子、场景和成功判定都一样。
+
+| 赛道 | 步数预算 | 给谁用 |
+|---|---|---|
+| `standard` | 套件的 `max_steps`（评测协议的） | VLA policy，以及要和论文数字比的一切 |
+| `agent` | `ceil(3 * max_steps)`（`hibench.runner` 里的 `AGENT_STEP_FACTOR`、`TRACKS`） | 通过技能动作的 agent：hiUI 的一次移动或夹爪动作要 10 到 20 个 LIBERO 步，agent 还要花步数观察和纠正 |
+
+`step_budget(benchmark, task, *, track="standard", max_steps=None)` 给出一个 episode 的预算；`--max-steps` /
+`max_steps=` 在两个赛道上都能覆盖它。`max_wall_s` 在所有赛道上一样。它从 reset 起按主机时钟计，所以 policy 等模型
+的时间算在里面；模型思考时步数不动。
+
+standard 运行的 spec 里没有 `track` 键，所以和有赛道之前写的 standard 结果一致。agent 运行的 spec 有
+`"track": "agent"` 和 `"step_factor": 3`，所以 `merge` 和 `--resume` 不会把它和 standard 运行合在一起，agent 的分数
+也不能和 standard 的比。打印的报告会标上 `[agent track, 3x step budget; not comparable to standard runs]`。
 
 ## 结果
 
@@ -315,12 +335,13 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | `self_success`, `self_summary`, `self_metrics` | `bool \| None`, `str`, `dict[str, Any]` | policy 的 `SelfReport`；从不计分。`self_metrics` 出现之前写的结果，读进来时它是 `{}` |
 | `metrics` | `dict[str, float]` | 基准的 `episode_metrics` |
 | `action_modes` | `list[str]` | 这个 episode 发过的动作的 `ControlMode` 值，按首次使用排序（不含 `idle_step` 和技能调用）。`SuiteResult.action_modes` 和结果文件顶层的 `action_modes` 是所有 episode 的并集，所以用了套件原生接口以外的模式（例如 LIBERO 上的 `cartesian`）的运行会在结果里显示出来。这个字段出现之前写的结果，读进来时它是 `[]` |
+| `max_steps` | `int \| None` | 这个 episode 实际用的步数预算：套件的预算乘赛道倍数，或 `--max-steps` 的覆盖值。没有步数上限时为 `None`，这个字段出现之前写的结果读进来也是 `None` |
 
 ### `TaskResult`
 
 `task_id`、`name`、`instruction`、`episodes`（预期的试验数）、`successes` 和 `records`（它的
 `EpisodeRecord`）。属性：`success_rate`、`success_ci95`（Wilson 区间，见 [stats](#置信区间hibenchstats)）和
-`metrics`（每个指标在报告它的 episode 上的均值）。每次读取时都从 `records` 重新计算汇总值，所以合并后和重新加载的
+`metrics`（每个指标在报告它的 episode 上的均值）、`max_steps`（它的 episode 用的预算；episode 没记录或不一致时为 `None`）和 `effort`（`steps_mean`、`steps_max`、`wall_s_mean`：用掉的步数和墙钟时间，没有 episode 时为 `None`；在汇总 JSON 里这三个键和 `max_steps` 直接放在每个 `per_task` 条目中）。agent 自己的计数，比如 `agent_actions`，从它的 `SelfReport.metrics` 进每个 episode 的 `self_metrics`，是 policy 自己报的数。每次读取时都从 `records` 重新计算汇总值，所以合并后和重新加载的
 结果与新跑出的结果一致。
 
 ### `SuiteResult`
@@ -328,6 +349,7 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | 成员 | 含义 |
 |---|---|
 | `benchmark`, `tasks`, `episodes`, `meta` | 字段：名字、`TaskResult` 列表、`EpisodeRecord` 列表、运行是如何产生的 |
+| `track` | `meta["spec"]["track"]`，没有时为 `standard`；汇总 JSON 顶层也有这个键 |
 | `num_episodes`, `successes`, `success_rate`, `metrics` | 在已运行的 episode 上统计（微平均） |
 | `complete` | 套件的每个任务都跑完了所有试验。对切片、未完成的运行，或没有 `meta["suite_task_ids"]` 的结果为 `False` |
 | `summary() -> dict` | 套件的平均值，见下文；除非 `complete`，否则平均值为 `None` |
@@ -353,7 +375,7 @@ run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
 | 键 | 含义 |
 |---|---|
 | `schema_version` | 结果文件的布局版本（`1`） |
-| `spec` | 这次运行的身份，来自 `run_spec`：`benchmark`、`benchmark_version`、`options`、`policy`、`policy_options`、`trials`、`max_steps` |
+| `spec` | 这次运行的身份，来自 `run_spec`：`benchmark`、`benchmark_version`、`options`、`policy`、`policy_options`、`trials`、`max_steps`，agent 赛道上还有 `track`、`step_factor` |
 | `task_ids` | 这次运行覆盖的任务 |
 | `policy_location` | 给出的 policy `location_options`（如 `endpoint`）；不放进 `spec` |
 | `policy_source` | policy 按路径加载时的 `file.py:Class` / `module:Class`；只在按路径指定时有，不放进 `spec` |
@@ -412,6 +434,7 @@ result = run_benchmark(bench, policy, done=done, on_episode=EpisodeLog("run.epis
 hibench list                                   # registered benchmarks
 hibench policies                               # registered policies
 hibench tasks BENCH [-o KEY=VALUE ...]         # a benchmark's tasks
+hibench describe BENCH|--all [-o KEY=VALUE ...] [--track T] [--json] [--no-check]  # 机器人、任务、能不能跑
 hibench run BENCH --policy NAME [options]      # evaluate
 hibench merge A.json B.json ... [--wall-s S] [--out OUT.json]
 hibench setup SUITE [--check] [--json] [-y]    # 系统检查、建环境、下数据、idle 冒烟
@@ -432,7 +455,9 @@ hibench status [SUITE ...]                     # 装了什么
 | `-p`, `--policy-option KEY=VALUE` | policy 选项，可重复，解析方式相同 |
 | `--tasks IDS` | 任务 id 和范围，例如 `0-9` 或 `0,2,4`；默认全部 |
 | `--trials N` | 每个任务的 episode 数；默认取评测协议的设定 |
-| `--max-steps N` | 覆盖步数预算；默认使用每个任务的预算 |
+| `--first-trial K` | 每个任务从第几个 trial 开始：跑第 `K` 到 `K+N-1` 个 trial，每个用完整评测时的种子。默认 0。不为 0 时记在 `meta.first_trial` |
+| `--track {standard,agent}` | 评测赛道，默认 `standard`。`agent` 给每个 episode 套件步数预算的 3 倍，并把赛道记进 `spec`；见[赛道](#赛道) |
+| `--max-steps N` | 覆盖步数预算，两个赛道都适用；默认使用每个任务的预算乘以赛道的倍数 |
 | `--continue-on-error` | 把 policy 抛异常的 episode 记为失败并继续 |
 | `--out X.json` | 写入汇总 JSON（`SuiteResult.to_dict()`） |
 | `--episodes P.jsonl` | episode 日志；配合 `--out X.json` 时默认为 `X.episodes.jsonl` |
@@ -446,6 +471,45 @@ hibench status [SUITE ...]                     # 装了什么
 日志和 monitor，打印 `hibench run: interrupted`，退出码 130。正在跑的那个 episode 不写进日志（`--resume` 会重跑
 它），`--out` 也不写。
 
+### describe
+
+`hibench describe BENCH` 打印一个套件是什么；加 `--json` 输出给程序读，例如 hiUI 的启动器。生成描述时不导入仿真器。
+就绪检查和 `hibench setup BENCH --check` 是同一个检查，在套件的环境里跑；`--no-check` 跳过它，`ready` 为 `null`。
+`--track agent` 在 `tasks[].max_steps` 里给出 agent 赛道的预算，条目里加 `"track": "agent"`，`one_episode` 里加
+`--track agent`。
+`-o KEY=VALUE` 传基准选项，例如 `-o suite=libero_10` 看这个变体的任务。`--all` 用默认选项描述所有注册的基准。
+
+```json
+{"tool": "hibench", "schema": 1, "suites": [{
+  "name": "libero", "simulator": "robosuite", "trials": 50,
+  "robot": {"name": "libero-panda", "kind": "arm", "dofs": 7, "joints": ["joint1", "..."],
+            "floating_base": false, "control_hz": 20,
+            "end_effectors": [{"name": "eef", "gripper": true}],
+            "cameras": [{"name": "agentview", "width": 256, "height": 256}, "..."],
+            "action_modes": ["cartesian_delta", "cartesian"]},
+  "tasks": [{"id": 0, "name": "pick_up_the_black_bowl_...", "instruction": "pick up the black bowl ...",
+             "trials": 50, "max_steps": 220, "max_wall_s": null}, "..."],
+  "variants": {"option": "suite", "values": ["libero_spatial", "..."], "default": "libero_spatial",
+               "current": "libero_spatial", "changes_tasks": true,
+               "robots": {"libero_spatial": {"name": "libero-panda", "...": "..."}, "...": "..."}},
+  "ready": {"ok": true, "reason": "", "env": "hibench-libero", "prefix": "...", "python": ".../bin/python",
+            "missing": []},
+  "one_episode": ["--tasks", "{task}", "--trials", "1", "--first-trial", "{trial}"],
+  "tracks": {"standard": {"step_factor": 1}, "agent": {"step_factor": 3}}}]}
+```
+
+- 字段改了含义或去掉时 `schema` 加一；加新字段不改。
+- hiBench 不知道的值是 `null`。
+- `trials` 是各任务里最小的 trial 数；每个任务自己的数是 `tasks[].trials`。
+- 没有选项会改变套件时 `variants` 为 `null`。`changes_tasks` 说明这个选项是改任务列表（LIBERO 的 `suite`），
+  还是只改机器人的控制方式（LocoManiLab 的 `wbc`，改的是 `robot.action_modes`）。`variants.robots` 给出每个取值的
+  `robot`（字段相同，建不出来时为 `null`），一次调用就能看到各变体的动作模式；环境检查只跑一次。
+- 没有 `install.toml` 的套件 `ready.ok` 为 `null`（hiBench 查不了）。否则 `ready.missing` 列出每个没就绪的必需项，
+  `ready.reason` 把它们和该做什么连起来，例如 `robodojo-root: export ROBODOJO_ROOT=...`。
+  `ready.env` 是 `setup` 找到的 conda 环境（具名的 `hibench-<suite>` 环境或 prefix）。
+- `tracks` 列出每个[赛道](#赛道)和它的步数倍数，加不加 `--track` 都有。
+- `one_episode` 是跑一个 episode 时 `hibench run BENCH` 后面的参数；填上 `{task}` 和 `{trial}`，再加 `--policy` 等。
+
 ### 实时 monitor
 
 通道是 hiRobot 的 `hirobot.record.live`：每次运行一个 `LiveMonitor`，绑定到每个任务的 evaluator 上。socket
@@ -457,11 +521,20 @@ monitor 只转发 policy 自己读到和发出的东西：policy 调 `get_observ
 渲染。内置的 `idle` 在笛卡尔臂上只调 `idle_step()`，所以只有事件，没有状态和画面。monitor 的 `step` 数的是被接受的
 `send_action`；evaluator 的步数（把 `idle_step()` 也算进去）看 `episode_end.record.steps`。
 
-hiBench 只加四种 `{"type": "event", "kind": ...}` 消息：
+hiBench 加的 `{"type": "event", "kind": ...}` 消息：
 
 | `kind` | 字段 |
 |---|---|
 | `run_start` | `run_id`（`host:started`）、`benchmark`、`policy`、`tasks`（本次运行的任务 id）、`meta`（本次运行的 `meta`，和 episode 日志首行相同） |
 | `episode_start` | `task_id`、`trial`、`seed`、`instruction`、`max_steps`、`max_wall_s` |
+| `scene` | `task_id`、`trial`、`format`（`"mjcf"`）、`xml`（整个仿真世界：机器人、桌子和物体，资源路径都是绝对路径，另一个进程用 `mujoco.MjModel.from_xml_string` 就能编译）、`nq` |
+| `scene_state` | `qpos`：世界的关节位置，长度等于上一个 `scene` 的 `nq` |
 | `episode_end` | `record`：`EpisodeRecord`，和 episode 日志里的一样 |
 | `run_end` | `summary`（`SuiteResult.summary()`，中断时为 `null`）、`interrupted` |
+
+只有 driver 带 MuJoCo 世界的套件才发 `scene` 和 `scene_state`：libero、libero_plus、libero_pro、libero_mem、
+vla_arena、robocasa 和 robocasa365。每次 reset 后、这个 episode 的第一个 `scene_state` 之前发一次 `scene`；世界的
+大小变了会再发，新客户端连上也会再发（hiRobot 不重放它）。`scene_state` 每秒最多 `state_hz` 次。两者都由 evaluator
+在 policy 的 reset 和每一步之后发出，所以 `idle` 也看得到。没有客户端连着时什么都不算。一行 `scene` 大约 100 KB
+（LIBERO、VLA-Arena）到 500 KB（RoboCasa365 的厨房）。它们只给人看：driver 的钩子（`_scene_mjcf`、`_scene_qpos`）
+是私有的，evaluator 不会把它们转给 policy，否则 policy 能读到每个物体的位姿。

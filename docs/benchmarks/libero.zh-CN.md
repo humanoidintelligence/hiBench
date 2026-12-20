@@ -41,6 +41,7 @@ README 照片墙用一张图代表基于 LIBERO 场景和任务的这些套件�
 | 图像 | `agentview` 和 `wrist`，256x256，旋转 180 度（`[::-1, ::-1]`），与 openpi 训练时一致 |
 | `hold()` / `idle_step()` | `hold()` 不发送任何东西（控制器只接受增量）。`idle_step()` 以零增量和上一次的夹爪指令推进一个 tick |
 | `now()` | 自上次重置以来的仿真时间 |
+| 实时 monitor | 用 `hibench run --monitor` 时，整个场景（MJCF，约 100 KB，`libero_spatial` 任务 0 的 `nq` 是 48）和它的 `qpos` 以 `scene` / `scene_state` 事件发给查看器。policy 读不到；见[实时 monitor](../api.zh-CN.md#实时-monitor) |
 
 ## 选项
 

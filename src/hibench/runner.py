@@ -38,6 +38,37 @@ EvaluatorCallback = Callable[[Evaluator, Task], None]
 #: Called with ``(task, episode)`` just before the policy runs an episode.
 EpisodeStartCallback = Callable[[Task, Episode], None]
 
+#: Step-budget multiple of an agent run (``--track agent``). An agent drives the robot
+#: through skills that each take many control steps (one hiUI move is 10-20 LIBERO steps)
+#: and spends steps looking and correcting, where a VLA sends one small delta per step.
+AGENT_STEP_FACTOR = 3
+
+#: Evaluation track -> its step-budget multiple of the suite's own ``max_steps``. Tasks,
+#: seeds, scenes and the success check are the same on every track; only the budget
+#: differs, and the track is in the run spec so runs of different tracks never pool.
+TRACKS: dict[str, int] = {"standard": 1, "agent": AGENT_STEP_FACTOR}
+
+
+def check_track(track: str) -> int:
+    """The step factor of ``track``; :class:`ValueError` for an unknown one."""
+    if track not in TRACKS:
+        raise ValueError(f"unknown track {track!r}; one of {sorted(TRACKS)}")
+    return TRACKS[track]
+
+
+def step_budget(benchmark: Benchmark, task: Task, *, track: str = "standard",
+                max_steps: int | None = None) -> int | None:
+    """An episode's step budget: ``max_steps`` if given, else the suite's times the track's factor.
+
+    The agent track's budget is ``ceil(AGENT_STEP_FACTOR * the suite's max_steps)``. A task
+    with no step limit has none on any track.
+    """
+    factor = check_track(track)
+    if max_steps is not None:
+        return max_steps
+    base = benchmark.max_steps(task)
+    return None if base is None else math.ceil(factor * base)
+
 
 def parse_task_ids(spec: str) -> list[int] | None:
     """``"0,3,5-9"`` -> ``[0, 3, 5, 6, 7, 8, 9]``; empty means every task (``None``)."""
@@ -57,6 +88,7 @@ def run_spec(
     *,
     trials: int | None = None,
     max_steps: int | None = None,
+    track: str = "standard",
 ) -> dict[str, Any]:
     """What makes two runs the same run: the protocol, the policy and the overrides.
 
@@ -69,7 +101,12 @@ def run_spec(
     policy is identified by its :attr:`~Policy.name`, or its class name. Values
     pass through JSON so that a spec read back from a file compares equal to a
     freshly built one.
+
+    A run on a track other than ``standard`` adds ``track`` and ``step_factor``, so it
+    never pools with a standard run. A standard run's spec has neither key, so it is
+    the same as before tracks existed and still pools with older standard results.
     """
+    factor = check_track(track)
     spec = {
         "benchmark": benchmark.name,
         "benchmark_version": benchmark.version,
@@ -78,6 +115,7 @@ def run_spec(
         "policy_options": policy.identity_options,
         "trials": trials,
         "max_steps": max_steps,
+        **({"track": track, "step_factor": factor} if track != "standard" else {}),
     }
     return json.loads(json.dumps(spec, default=str))
 
@@ -89,10 +127,13 @@ def run_meta(
     task_ids: Sequence[int] | None = None,
     trials: int | None = None,
     max_steps: int | None = None,
+    first_trial: int = 0,
+    track: str = "standard",
 ) -> dict[str, Any]:
     """A result's ``meta``: the :func:`run_spec` plus what ran where, when and with what.
 
-    ``task_ids`` (the slice this run covers), ``policy_location`` (the policy's
+    ``task_ids`` (the slice this run covers), ``first_trial`` (when not 0, the index of the
+    first trial each task runs), ``policy_location`` (the policy's
     :attr:`~Policy.location_options`), ``policy_source`` (the file or module a
     policy named by path came from), ``versions``, ``host`` and the times stay
     outside ``spec``: they may differ between parts of one run.
@@ -113,8 +154,9 @@ def run_meta(
                 members.setdefault(str(t.tags[key]), []).append(t.task_id)
     return {
         "schema_version": SCHEMA_VERSION,
-        "spec": run_spec(benchmark, policy, trials=trials, max_steps=max_steps),
+        "spec": run_spec(benchmark, policy, trials=trials, max_steps=max_steps, track=track),
         "task_ids": list(task_ids),
+        **({"first_trial": first_trial} if first_trial else {}),
         "policy_location": json.loads(json.dumps(policy.location, default=str)),
         **({"policy_source": policy.source} if policy.source else {}),
         "suite_task_ids": [t.task_id for t in every],
@@ -176,6 +218,8 @@ def run_benchmark(
     done: Sequence[EpisodeRecord] = (),
     on_evaluator: EvaluatorCallback | None = None,
     on_episode_start: EpisodeStartCallback | None = None,
+    first_trial: int = 0,
+    track: str = "standard",
 ) -> SuiteResult:
     """Evaluate ``policy`` on ``benchmark``.
 
@@ -191,7 +235,8 @@ def run_benchmark(
         task_ids: Tasks to run; ``None`` runs all. Parallel workers each pass a
             slice and the results combine with :meth:`SuiteResult.merge`.
         trials: Episodes per task; ``None`` uses each task's protocol count.
-        max_steps: Step budget override; ``None`` uses the benchmark's.
+        max_steps: Step budget override on any track; ``None`` uses the benchmark's
+            times the track's factor.
         continue_on_error: Record an episode whose policy raised as a failure
             (``ended = "error"``) and go on. Off by default, so a dead model
             server stops the run instead of scoring zeros.
@@ -207,12 +252,23 @@ def run_benchmark(
             after its evaluator is built and before its first episode.
         on_episode_start: Called with ``(task, episode)`` before each episode
             the policy runs; not called for ``done``.
+        first_trial: Index of the first trial of each task: the task runs trials
+            ``first_trial`` to ``first_trial + trials - 1``, each with that trial's
+            protocol seed. ``hibench run --tasks 3 --trials 1 --first-trial 7`` is
+            trial 7 of task 3 alone, the same scene trial 7 gets in a full run.
+        track: Evaluation track (:data:`TRACKS`). ``"agent"`` gives each episode
+            :data:`AGENT_STEP_FACTOR` times the suite's step budget and records the
+            track in the run spec; everything else is the standard protocol.
     """
+    check_track(track)
+    if first_trial < 0:
+        raise ValueError(f"first_trial must be 0 or more, got {first_trial}")
     selected = benchmark.tasks()
     if task_ids is not None:
         selected = [benchmark.task(i) for i in task_ids]
     run = run_meta(benchmark, policy, task_ids=[t.task_id for t in selected],
-                   trials=trials, max_steps=max_steps)
+                   trials=trials, max_steps=max_steps, first_trial=first_trial,
+                   track=track)
     result = SuiteResult(benchmark.name, meta={**run, **(meta or {})})
     prior: dict[int, dict[int, EpisodeRecord]] = {}
     for rec in done:
@@ -225,7 +281,7 @@ def run_benchmark(
             result.tasks.append(_run_task(benchmark, policy, task, trials, max_steps,
                                           continue_on_error, on_episode, result,
                                           prior.get(task.task_id, {}), on_evaluator,
-                                          on_episode_start))
+                                          on_episode_start, first_trial, track))
     finally:
         policy.teardown()
     result.meta["finished"] = _now()
@@ -244,16 +300,19 @@ def _run_task(
     prior: dict[int, EpisodeRecord],
     on_evaluator: EvaluatorCallback | None = None,
     on_episode_start: EpisodeStartCallback | None = None,
+    first_trial: int = 0,
+    track: str = "standard",
 ) -> TaskResult:
     n_trials = trials if trials is not None else task.trials
-    kept = [prior[i] for i in range(n_trials) if i in prior]
-    todo = [i for i in range(n_trials) if i not in prior]
+    indices = range(first_trial, first_trial + n_trials)
+    kept = [prior[i] for i in indices if i in prior]
+    todo = [i for i in indices if i not in prior]
     result.episodes.extend(kept)
     records = list(kept)
     if not todo:  # all done in an earlier run: do not build the scene
         return _task_result(task, n_trials, records)
     declared = benchmark.metrics()
-    budget = max_steps if max_steps is not None else benchmark.max_steps(task)
+    budget = step_budget(benchmark, task, track=track, max_steps=max_steps)
     owned = benchmark.provides_robot
     body = benchmark.make_robot(task) if owned else policy.robot()
     evaluator = Evaluator(body, stop_on_success=benchmark.stop_on_success, owns_body=owned)
@@ -304,6 +363,7 @@ def _run_task(
                 self_summary=report.summary if report else "",
                 self_metrics=_self_metrics(report, task, trial),
                 metrics=metrics,
+                max_steps=budget,
             )
             records.append(record)
             result.episodes.append(record)

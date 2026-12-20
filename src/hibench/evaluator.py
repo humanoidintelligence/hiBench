@@ -36,12 +36,15 @@ what the policy claims.
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any, Callable
 
 from hirobot import Action, Layer, Robot, RobotFaultError
 
 from hibench.types import Episode
+
+logger = logging.getLogger(__name__)
 
 
 class EpisodeOver(RuntimeError):
@@ -102,6 +105,10 @@ class Evaluator(Layer):
         self._started: float | None = None
         #: ``inner.now()`` at the episode's first reset; the runner turns it into ``sim_s``.
         self.reset_now: float | None = None
+        #: Resets that reached inner, over the evaluator's life (a viewer resends the scene).
+        self.resets = 0
+        # Called with the evaluator after each reset and each counted step (see _notify).
+        self._watchers: list[Callable[[Evaluator], None]] = []
 
     # ----------------------------------------------------------- run control
 
@@ -165,6 +172,16 @@ class Evaluator(Layer):
         if self.inner.success:
             self._success = True
         self._check_limits()
+        self._notify()
+
+    def _notify(self) -> None:
+        # The runner's watchers (``--monitor``'s scene stream), on the policy's thread.
+        # Private, so a policy cannot add one; a watcher never fails the episode.
+        for watch in self._watchers:
+            try:
+                watch(self)
+            except Exception:
+                logger.debug("evaluator watcher failed", exc_info=True)
 
     def _refuse_if_over(self) -> None:
         if self.episode is None:
@@ -217,10 +234,12 @@ class Evaluator(Layer):
         if self.owns_body:
             self.connect()
         self.inner.reset(self.episode.seed)
+        self.resets += 1
         if not self._reset_done:
             self._reset_done = True
             self._started = self._clock()
             self.reset_now = self.inner.now()
+        self._notify()
 
     def _refuse_command(self, what: str) -> None:
         self._refuse_if_over()

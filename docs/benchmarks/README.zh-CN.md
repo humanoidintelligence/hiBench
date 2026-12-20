@@ -62,8 +62,8 @@ hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
 ```
 
 `hibench setup` 能从头装完的套件：`metaworld`、`libero`、`libero_plus`、`libero_pro`、`libero_mem`、`vla_arena`、
-`adroit`、`robocasa`、`robocasa365`、`bigym`。`handson`、`robodojo`、`behavior`、`robotwin`、`vln_ce`
-（要 Isaac Sim、编译 CuRobo 或者从源码编 habitat-sim）只做检查：先按套件页面建好环境，
+`adroit`、`robocasa`、`robocasa365`、`bigym`。`handson`、`robodojo`、`behavior`、`robotwin`、`vln_ce`、`locomanilab`
+（要 Isaac Sim、编译 CuRobo、从源码编 habitat-sim，或者 LocoManiLab 自己的源码）只做检查：先按套件页面建好环境，
 再用 `hibench setup <suite> --check --name <env>` 看还缺什么。
 
 安装之前，`setup` 先列出要执行的命令，问你要不要执行；加 `--yes`（`-y`）就不问。stdin 不是终端（脚本、CI）

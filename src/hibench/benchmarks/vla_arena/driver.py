@@ -79,6 +79,7 @@ from hirobot import (
 )
 
 from hibench.benchmarks._gripper import gripper_mode
+from hibench.benchmarks._scene import scene_mjcf, scene_qpos
 
 #: The settle action after reset: zero delta, gripper open (the env's -1).
 NOOP_ACTION = [0.0] * 6 + [-1.0]
@@ -250,6 +251,14 @@ class VlaArenaRobot(Robot):
                             f"level_{task.level}", task.bddl_file)
         return OffScreenRenderEnv(bddl_file_name=bddl, camera_heights=self.resolution,
                                   camera_widths=self.resolution)
+
+    # Private: for a viewer (``--monitor``) only; the evaluator never forwards them.
+
+    def _scene_mjcf(self) -> str | None:
+        return scene_mjcf(self._env) if self._env is not None else None
+
+    def _scene_qpos(self) -> list[float] | None:
+        return scene_qpos(self._env) if self._env is not None else None
 
     def connect(self) -> None:
         if self._env is None:

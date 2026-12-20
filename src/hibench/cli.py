@@ -1,5 +1,6 @@
-"""``hibench`` command line: list benchmarks and policies, show tasks, run an evaluation,
-merge results, and install a suite's environment (``install`` / ``fetch`` / ``status``)."""
+"""``hibench`` command line: list benchmarks and policies, show or describe tasks, run an
+evaluation, merge results, and install a suite's environment (``install`` / ``fetch`` /
+``status``)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from hibench.registry import (
     make_benchmark,
     make_policy,
 )
-from hibench.runner import parse_task_ids, run_benchmark, run_meta
+from hibench.runner import AGENT_STEP_FACTOR, TRACKS, parse_task_ids, run_benchmark, run_meta
 from hibench.types import SuiteResult
 
 
@@ -51,6 +52,30 @@ def _cmd_tasks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_describe(args: argparse.Namespace) -> int:
+    from hibench import describe as ds
+
+    if bool(args.benchmark) == args.all:
+        raise SystemExit("hibench describe: name one benchmark or give --all")
+    if args.all and args.option:
+        raise SystemExit("hibench describe: --option needs one benchmark, not --all")
+    ready = not args.no_check
+    if args.all:
+        entries = ds.describe_all(ready=ready, track=args.track)
+    else:
+        try:
+            entries = [ds.describe(args.benchmark, _parse_options(args.option), ready=ready,
+                                   track=args.track)]
+        except (KeyError, ValueError) as exc:
+            raise SystemExit(f"hibench describe: {exc.args[0] if exc.args else exc}") from None
+    if args.json:
+        print(ds.to_json(entries))
+    else:
+        for e in entries:
+            print(ds.format_entry(e))
+    return 0
+
+
 def _cmd_policies(args: argparse.Namespace) -> int:
     for name in available_policies():
         print(name)
@@ -77,8 +102,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         episodes_path = stem + ".episodes.jsonl"
     if args.resume and not episodes_path:
         raise SystemExit("--resume needs --episodes or --out")
+    if args.first_trial < 0:
+        raise SystemExit(f"--first-trial must be 0 or more, got {args.first_trial}")
     meta = run_meta(bench, policy, task_ids=task_ids, trials=args.trials,
-                    max_steps=args.max_steps)
+                    max_steps=args.max_steps, first_trial=args.first_trial, track=args.track)
     done = []
     if episodes_path and os.path.exists(episodes_path) and os.path.getsize(episodes_path):
         if not args.resume:
@@ -116,7 +143,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
                     max_steps=args.max_steps, continue_on_error=args.continue_on_error,
                     on_episode=on_episode, done=done,
                     on_evaluator=mon.on_evaluator if mon else None,
-                    on_episode_start=mon.on_episode_start if mon else None)
+                    on_episode_start=mon.on_episode_start if mon else None,
+                    first_trial=args.first_trial, track=args.track)
             except KeyboardInterrupt:
                 if mon is not None:
                     mon.run_end(None, interrupted=True)
@@ -189,7 +217,11 @@ def _print_summary(result: SuiteResult) -> None:
     if not result.complete:
         line += (f"; over the {result.num_episodes} episodes that ran: "
                  f"{result.success_rate:.1%} ({result.successes}/{result.num_episodes})")
-    print(f"{result.benchmark}: {line}")
+    label = result.benchmark
+    if result.track != "standard":
+        label += (f" [{result.track} track, {result.meta['spec'].get('step_factor')}x step "
+                  "budget; not comparable to standard runs]")
+    print(f"{label}: {line}")
 
 
 def _averages(g: dict) -> str:
@@ -214,6 +246,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--option", "-o", action="append", default=[], metavar="KEY=VALUE")
     p.set_defaults(func=_cmd_tasks)
 
+    p = sub.add_parser("describe", help="describe a benchmark: robot, simulator, tasks, "
+                                        "variants, readiness here (--json for programs)")
+    p.add_argument("benchmark", nargs="?", default="")
+    p.add_argument("--all", action="store_true", help="every registered benchmark")
+    p.add_argument("--option", "-o", action="append", default=[], metavar="KEY=VALUE",
+                   help="benchmark option, e.g. -o suite=libero_10 for that variant's tasks")
+    p.add_argument("--json", action="store_true", help="print JSON (schema 1)")
+    p.add_argument("--no-check", action="store_true",
+                   help="skip the environment check (ready is null)")
+    p.add_argument("--track", choices=sorted(TRACKS), default="standard",
+                   help="give that track's step budgets in tasks[].max_steps and its run "
+                        "arguments in one_episode (default standard)")
+    p.set_defaults(func=_cmd_describe)
+
     sub.add_parser("policies", help="list registered policies").set_defaults(func=_cmd_policies)
 
     p = sub.add_parser("run", help="evaluate a policy on a benchmark")
@@ -227,7 +273,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="policy option (repeatable), e.g. -p checkpoint=PATH")
     p.add_argument("--tasks", default="", help="task ids, e.g. 0-9 or 0,2,4 (default: all)")
     p.add_argument("--trials", type=int, default=None, help="episodes per task (default: protocol)")
-    p.add_argument("--max-steps", type=int, default=None, help="default: per-task budget")
+    p.add_argument("--first-trial", type=int, default=0, metavar="K",
+                   help="start each task at trial K (its protocol seed); with --trials 1, "
+                        "trial K alone (default 0)")
+    p.add_argument("--track", choices=sorted(TRACKS), default="standard",
+                   help="evaluation track: 'agent' gives each episode "
+                        f"{AGENT_STEP_FACTOR}x the suite's step budget for agents that act "
+                        "through skills, recorded in the run spec (default standard)")
+    p.add_argument("--max-steps", type=int, default=None,
+                   help="default: per-task budget (times the track's factor)")
     p.add_argument("--continue-on-error", action="store_true",
                    help="score an episode whose policy raised as a failure and go on")
     p.add_argument("--out", default=None, help="write the summary JSON here")

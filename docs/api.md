@@ -312,30 +312,54 @@ with `hirobot[mcp]`).
 ```python
 run_benchmark(benchmark, policy, *, task_ids=None, trials=None, max_steps=None,
               continue_on_error=False, on_episode=None, meta=None, done=(),
-              on_evaluator=None, on_episode_start=None) -> SuiteResult
+              on_evaluator=None, on_episode_start=None, first_trial=0,
+              track="standard") -> SuiteResult
 ```
 
 | Argument | Meaning |
 |---|---|
 | `task_ids` | Tasks to run; `None` runs all. Workers each pass a slice and [merge](#merging-workers) the results |
 | `trials` | Episodes per task; `None` uses each task's `trials` |
-| `max_steps` | Step budget override; `None` uses `Benchmark.max_steps(task)` |
+| `max_steps` | Step budget override on any track; `None` uses `Benchmark.max_steps(task)` times the track's factor |
 | `continue_on_error` | Score an episode whose policy raised as a failure (`ended = "error"`) and go on. Off by default, so a dead model server stops the run instead of scoring zeros |
 | `on_episode` | Called after each episode with `(task, record)`, e.g. an `EpisodeLog` |
 | `meta` | Extra entries for the result's `meta` |
 | `done` | Episodes already run (a resumed log). Their `(task_id, trial)` pairs are skipped and kept in the result; a task with every trial done is not built at all |
 | `on_evaluator` | Called with `(evaluator, task)` once per task that runs, after its `Evaluator` is built and before its first episode, e.g. to attach a listener (`--monitor` binds its live monitor here) |
 | `on_episode_start` | Called with `(task, episode)` before each episode the policy runs (after `begin`); not called for `done` |
+| `first_trial` | Index of each task's first trial: trials `first_trial` onward, each with its protocol seed |
+| `track` | Evaluation track, see [Tracks](#tracks). `"agent"` gives each episode 3x the suite's step budget |
 
 Order of calls: `policy.setup()`; per task, `make_robot(task)` (or
 `policy.robot()`) wrapped in one `Evaluator`; per trial, `begin` →
 `policy.rollout` → `finish` → `judge` → `episode_metrics`; then `close()` per task
 and `policy.teardown()` at the end.
 
-`run_spec(benchmark, policy, *, trials=None, max_steps=None)` returns what makes
-two runs the same run: benchmark name and `version`, its options, policy name
-and options, and the `trials` / `max_steps` overrides. `run_meta(...)` adds the
-slice and the environment, see [Results](#results).
+`run_spec(benchmark, policy, *, trials=None, max_steps=None, track="standard")` returns
+what makes two runs the same run: benchmark name and `version`, its options, policy name
+and options, the `trials` / `max_steps` overrides, and on the agent track `track` and
+`step_factor`. `run_meta(...)` adds the slice and the environment, see [Results](#results).
+
+### Tracks
+
+A track is a step budget for one kind of policy. Tasks, seeds, scenes and the success
+check are the same on every track.
+
+| Track | Step budget | Meant for |
+|---|---|---|
+| `standard` | The suite's `max_steps` (the protocol's) | VLA policies and anything a paper's number is compared with |
+| `agent` | `ceil(3 * max_steps)` (`AGENT_STEP_FACTOR`, `TRACKS` in `hibench.runner`) | Agents that act through skills: one hiUI move or gripper action is 10 to 20 LIBERO steps, and an agent spends steps looking and correcting |
+
+`step_budget(benchmark, task, *, track="standard", max_steps=None)` gives an episode's
+budget; `--max-steps` / `max_steps=` overrides it on either track. `max_wall_s` is the
+same on every track. It runs on the host clock from reset, so the time a policy spends
+waiting on its model counts toward it; steps do not move while the model thinks.
+
+A standard run's spec has no `track` key, so it matches standard results written before
+tracks existed. An agent run's spec has `"track": "agent"` and `"step_factor": 3`, so
+`merge` and `--resume` refuse to pool it with a standard run, and an agent score is not
+comparable with a standard one. The printed report labels it
+`[agent track, 3x step budget; not comparable to standard runs]`.
 
 ## Results
 
@@ -356,14 +380,19 @@ One episode, as judged by the evaluator.
 | `self_success`, `self_summary`, `self_metrics` | `bool \| None`, `str`, `dict[str, Any]` | The policy's `SelfReport`; never scored. Results written before `self_metrics` existed load with `{}` |
 | `metrics` | `dict[str, float]` | The benchmark's `episode_metrics` |
 | `action_modes` | `list[str]` | The `ControlMode` values of the actions sent this episode, in first-use order (`idle_step` and skill calls not included). `SuiteResult.action_modes` and the result file's top-level `action_modes` are the union over episodes, so a run that used an interface other than the suite's own (`cartesian` on LIBERO) shows it. Results written before this field load with `[]` |
+| `max_steps` | `int \| None` | The step budget this episode ran under: the suite's, times the track's factor, or the `--max-steps` override. `None` for no step limit, and for results written before this field |
 
 ### `TaskResult`
 
 `task_id`, `name`, `instruction`, `episodes` (trials expected), `successes`,
 and `records` (its `EpisodeRecord`s). Properties: `success_rate`,
 `success_ci95` (Wilson, see [stats](#confidence-intervals-hibenchstats)) and
-`metrics` (per metric, the mean over the episodes that report it). Aggregates
-are recomputed from `records` on every read, so merged and reloaded results
+`metrics` (per metric, the mean over the episodes that report it), `max_steps` (the
+budget its episodes ran under; `None` if they record none or differ) and `effort`
+(`steps_mean`, `steps_max`, `wall_s_mean`: steps and wall time used, `None` with no
+episodes; in the summary JSON these three keys and `max_steps` sit in each `per_task` entry). An agent's
+own counts, e.g. `agent_actions`, go in each episode's `self_metrics` from its
+`SelfReport.metrics`, as the policy reported them. Aggregates are recomputed from `records` on every read, so merged and reloaded results
 agree with a fresh one.
 
 ### `SuiteResult`
@@ -371,6 +400,7 @@ agree with a fresh one.
 | Member | Meaning |
 |---|---|
 | `benchmark`, `tasks`, `episodes`, `meta` | Fields: name, `TaskResult`s, `EpisodeRecord`s, how the run was produced |
+| `track` | `meta["spec"]["track"]`, or `standard` when absent; also a top-level key of the summary JSON |
 | `num_episodes`, `successes`, `success_rate`, `metrics` | Over the episodes that ran (micro) |
 | `complete` | Every task of the suite ran all its trials. `False` for a slice, an unfinished run, or a result without `meta["suite_task_ids"]` |
 | `summary() -> dict` | The suite's averages, see below; `None` averages unless `complete` |
@@ -397,7 +427,7 @@ equal trials per task the two rates are equal; their intervals differ.
 | Key | Meaning |
 |---|---|
 | `schema_version` | Layout of the result files (`1`) |
-| `spec` | The run's identity, from `run_spec`: `benchmark`, `benchmark_version`, `options`, `policy`, `policy_options`, `trials`, `max_steps` |
+| `spec` | The run's identity, from `run_spec`: `benchmark`, `benchmark_version`, `options`, `policy`, `policy_options`, `trials`, `max_steps`, and on the agent track `track`, `step_factor` |
 | `task_ids` | Tasks this run covers |
 | `policy_location` | The policy's `location_options` that were given (e.g. `endpoint`); kept out of `spec` |
 | `policy_source` | The `file.py:Class` / `module:Class` the policy was loaded from; only when named by path, kept out of `spec` |
@@ -463,6 +493,7 @@ intervals keep their coverage there.
 hibench list                                   # registered benchmarks
 hibench policies                               # registered policies
 hibench tasks BENCH [-o KEY=VALUE ...]         # a benchmark's tasks
+hibench describe BENCH|--all [-o KEY=VALUE ...] [--track T] [--json] [--no-check]  # robot, tasks, readiness
 hibench run BENCH --policy NAME [options]      # evaluate
 hibench merge A.json B.json ... [--wall-s S] [--out OUT.json]
 hibench setup SUITE [--check] [--json] [-y]    # system check, env, data, idle smoke run
@@ -483,7 +514,9 @@ hibench status [SUITE ...]                     # what is installed
 | `-p`, `--policy-option KEY=VALUE` | Policy option, repeatable, parsed the same way |
 | `--tasks IDS` | Task ids and ranges, e.g. `0-9` or `0,2,4`; default all |
 | `--trials N` | Episodes per task; default the protocol's |
-| `--max-steps N` | Step budget override; default the per-task budget |
+| `--first-trial K` | Index of the first trial of each task: runs trials `K` to `K+N-1`, each with the seed it gets in a full run. Default 0. When not 0 it is recorded in `meta.first_trial` |
+| `--track {standard,agent}` | Evaluation track, default `standard`. `agent` gives each episode 3x the suite's step budget and records the track in `spec`; see [Tracks](#tracks) |
+| `--max-steps N` | Step budget override on either track; default the per-task budget times the track's factor |
 | `--continue-on-error` | Score an episode whose policy raised as a failure and go on |
 | `--out X.json` | Write the summary JSON (`SuiteResult.to_dict()`) |
 | `--episodes P.jsonl` | Episode log; default `X.episodes.jsonl` with `--out X.json` |
@@ -499,6 +532,53 @@ whole run and its episodes per hour.
 `policy.teardown()`, closes the episode log and the monitor, prints
 `hibench run: interrupted` and exits with code 130. The episode that was running
 is not logged (`--resume` runs it again) and `--out` is not written.
+
+### describe
+
+`hibench describe BENCH` prints what a suite is; `--json` prints it for a program such as
+hiUI's launcher. Building the description does not import the simulator. The readiness
+check runs the same check as `hibench setup BENCH --check` in the suite's environment;
+`--no-check` skips it and gives `ready: null`. `--track agent` gives the agent track's
+budgets in `tasks[].max_steps`, adds `"track": "agent"` to the entry and `--track agent`
+to `one_episode`. `-o KEY=VALUE` passes benchmark options,
+e.g. `-o suite=libero_10` for that variant's tasks. `--all` describes every registered
+benchmark with its default options.
+
+```json
+{"tool": "hibench", "schema": 1, "suites": [{
+  "name": "libero", "simulator": "robosuite", "trials": 50,
+  "robot": {"name": "libero-panda", "kind": "arm", "dofs": 7, "joints": ["joint1", "..."],
+            "floating_base": false, "control_hz": 20,
+            "end_effectors": [{"name": "eef", "gripper": true}],
+            "cameras": [{"name": "agentview", "width": 256, "height": 256}, "..."],
+            "action_modes": ["cartesian_delta", "cartesian"]},
+  "tasks": [{"id": 0, "name": "pick_up_the_black_bowl_...", "instruction": "pick up the black bowl ...",
+             "trials": 50, "max_steps": 220, "max_wall_s": null}, "..."],
+  "variants": {"option": "suite", "values": ["libero_spatial", "..."], "default": "libero_spatial",
+               "current": "libero_spatial", "changes_tasks": true,
+               "robots": {"libero_spatial": {"name": "libero-panda", "...": "..."}, "...": "..."}},
+  "ready": {"ok": true, "reason": "", "env": "hibench-libero", "prefix": "...", "python": ".../bin/python",
+            "missing": []},
+  "one_episode": ["--tasks", "{task}", "--trials", "1", "--first-trial", "{trial}"],
+  "tracks": {"standard": {"step_factor": 1}, "agent": {"step_factor": 3}}}]}
+```
+
+- `schema` goes up by one when a field changes meaning or goes away; new fields do not change it.
+- A value hiBench does not know is `null`.
+- `trials` is the smallest per-task count; each task's own count is `tasks[].trials`.
+- `variants` is `null` when no option changes the suite. `changes_tasks` says whether the
+  option changes the task list (LIBERO's `suite`) or only how the robot is driven
+  (LocoManiLab's `wbc`, which changes `robot.action_modes`). `variants.robots` gives every
+  value's `robot` (same fields, `null` when it cannot be built), so one call shows each
+  variant's action modes; the environment check runs once.
+- `ready.ok` is `null` for a suite with no `install.toml` (hiBench cannot check it).
+  Otherwise `ready.missing` names each required item that is not ready and `ready.reason`
+  joins them with what to do, e.g. `robodojo-root: export ROBODOJO_ROOT=...`.
+  `ready.env` is the conda env `setup` found (a named `hibench-<suite>` env or the prefix).
+- `tracks` lists every [track](#tracks) and its step factor; it is there with or without
+  `--track`.
+- `one_episode` is the `hibench run BENCH` argument tail of one episode; fill in `{task}`
+  and `{trial}` and add `--policy` and the rest.
 
 ### Live monitor
 
@@ -516,11 +596,24 @@ so it shows events but no state or frames. The monitor's `step` counts accepted
 `send_action` calls; the evaluator's step count (which includes `idle_step()`) is
 `episode_end.record.steps`.
 
-hiBench adds four `{"type": "event", "kind": ...}` messages:
+hiBench adds these `{"type": "event", "kind": ...}` messages:
 
 | `kind` | Fields |
 |---|---|
 | `run_start` | `run_id` (`host:started`), `benchmark`, `policy`, `tasks` (the task ids this run covers), `meta` (the run's `meta`, as in the episode log's header) |
 | `episode_start` | `task_id`, `trial`, `seed`, `instruction`, `max_steps`, `max_wall_s` |
+| `scene` | `task_id`, `trial`, `format` (`"mjcf"`), `xml` (the whole simulated world, robot, table and objects, with absolute asset paths, so `mujoco.MjModel.from_xml_string` compiles it in another process), `nq` |
+| `scene_state` | `qpos`: the world's joint positions, `len == nq` of the last `scene` |
 | `episode_end` | `record`: the `EpisodeRecord`, as in the episode log |
 | `run_end` | `summary` (`SuiteResult.summary()`, `null` when interrupted), `interrupted` |
+
+`scene` and `scene_state` come only from suites whose driver has a MuJoCo world:
+libero, libero_plus, libero_pro, libero_mem, vla_arena, robocasa and robocasa365. A
+`scene` goes out after each reset, before that episode's first `scene_state`, again
+whenever the world changes size, and again when a new client connects (hiRobot does
+not replay it). `scene_state` follows at most `state_hz` times a second. Both are sent
+from the evaluator after the policy's reset and each step, so they appear with `idle`
+too. With no client connected nothing is computed. A `scene` line is about 100 KB
+(LIBERO, VLA-Arena) to 500 KB (RoboCasa365 kitchens). They are for a human viewer:
+the driver's hooks (`_scene_mjcf`, `_scene_qpos`) are private, and the evaluator does
+not forward them to a policy, which would otherwise read every object's pose.

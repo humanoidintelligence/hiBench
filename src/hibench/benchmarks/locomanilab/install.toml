@@ -1,0 +1,25 @@
+# Check-only manifest for the locomanilab suite: hiBench does not build this environment
+# (LocoManiLab 306d62d with its humanoid_benchmark / robosuite fork on MuJoCo 3.3.1 and
+# g1_backend installed from the checkout, the WBC weights and the scene assets). Build it
+# by following docs/benchmarks/locomanilab.md#environment and set LOCOMANILAB_ROOT to the
+# checkout, then `hibench setup locomanilab --check --name <env>` reports what is missing.
+suite = "locomanilab"
+python = "3.11"
+auto = false
+docs = "docs/benchmarks/locomanilab.md#environment"
+check = "{python} -c 'import mujoco, robosuite, robocasa, g1_bridge, sim2real'"
+
+[[manual]]
+name = "locomanilab-root"
+check = "test -f \"$LOCOMANILAB_ROOT/src/locomanilab/runtime/sim_client.py\" && test -f \"$LOCOMANILAB_ROOT/external/g1_backend/checkpoints/sonic/v1_1/g1/policy.yaml\""
+instructions = "export LOCOMANILAB_ROOT=<the LocoManiLab checkout, with the SONIC v1_1 weights in external/g1_backend/checkpoints>; see docs/benchmarks/locomanilab.md#environment"
+
+[system]
+gl = "egl"
+disk_gb = 10
+
+[smoke]
+max_steps = 20
+
+[env]
+MUJOCO_GL = "egl"

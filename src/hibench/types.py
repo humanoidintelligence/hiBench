@@ -96,6 +96,9 @@ class EpisodeRecord:
     ``ControlMode`` values of the actions the evaluator forwarded (``idle_step``
     and skill calls not included), so a run that used an interface other than
     the benchmark's own (``cartesian`` on LIBERO) says so in its result.
+    ``max_steps`` is the step budget this episode ran under (the suite's, times the
+    track's factor, or the ``--max-steps`` override); ``None`` for no step limit, and
+    for records written before the field existed.
     """
 
     task_id: int
@@ -113,6 +116,7 @@ class EpisodeRecord:
     sim_s: float | None = None
     metrics: dict[str, float] = field(default_factory=dict)
     action_modes: list[str] = field(default_factory=list)
+    max_steps: int | None = None
 
 
 def mean_metrics(records: Sequence[EpisodeRecord]) -> dict[str, float]:
@@ -149,6 +153,28 @@ class TaskResult:
         return mean_metrics(self.records)
 
     @property
+    def effort(self) -> dict[str, float | None]:
+        """``steps_mean``, ``steps_max`` and ``wall_s_mean`` over the task's episodes.
+
+        ``None`` for a task with no episodes. Recomputed from the records like
+        :attr:`metrics`. These are steps used, not the budget (``max_steps``). An agent's
+        own counts (actions, LLM calls) are in each episode's ``self_metrics``, as the
+        policy reported them.
+        """
+        if not self.records:
+            return {"steps_mean": None, "steps_max": None, "wall_s_mean": None}
+        steps = [r.steps for r in self.records]
+        return {"steps_mean": sum(steps) / len(steps), "steps_max": max(steps),
+                "wall_s_mean": round(sum(r.wall_s for r in self.records) / len(steps), 3)}
+
+    @property
+    def max_steps(self) -> int | None:
+        """The step budget the task's episodes ran under; ``None`` when they record none
+        (no limit, or written before records carried it) or do not agree."""
+        budgets = {r.max_steps for r in self.records}
+        return budgets.pop() if len(budgets) == 1 else None
+
+    @property
     def success_ci95(self) -> tuple[float, float]:
         """95% Wilson interval of :attr:`success_rate`."""
         return wilson_interval(self.successes, self.episodes)
@@ -163,6 +189,8 @@ class TaskResult:
             "success_rate": self.success_rate,
             "success_ci95": list(self.success_ci95),
             "metrics": self.metrics,
+            "max_steps": self.max_steps,
+            **self.effort,
         }
 
 
@@ -183,6 +211,11 @@ class SuiteResult:
     tasks: list[TaskResult] = field(default_factory=list)
     episodes: list[EpisodeRecord] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def track(self) -> str:
+        """The run's evaluation track (``meta["spec"]["track"]``); ``standard`` when absent."""
+        return str(self.meta.get("spec", {}).get("track", "standard"))
 
     @property
     def num_episodes(self) -> int:
@@ -280,6 +313,7 @@ class SuiteResult:
     def to_dict(self) -> dict[str, Any]:
         return {
             "benchmark": self.benchmark,
+            "track": self.track,
             "episodes": self.num_episodes,
             "successes": self.successes,
             "success_rate": self.success_rate,

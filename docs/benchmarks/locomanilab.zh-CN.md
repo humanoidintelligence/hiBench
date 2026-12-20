@@ -106,6 +106,9 @@ python scripts/hf/download.py assets \
 
 无显示器渲染用 `MUJOCO_GL=egl`。
 
+`hibench setup locomanilab --check --name <env>` 检查这个环境：能不能导入，以及 `$LOCOMANILAB_ROOT`
+是否指向带 SONIC `v1_1` 权重的源码。它不装任何东西。
+
 ## 冒烟测试
 
 ```bash

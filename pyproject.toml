@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hibench"
-version = "0.0.5"
+version = "0.0.6"
 description = "A unified benchmark layer for evaluating robot policies."
 readme = "README.md"
 requires-python = ">=3.9"

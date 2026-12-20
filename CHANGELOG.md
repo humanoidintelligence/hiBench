@@ -10,6 +10,44 @@ old scores of a suite incomparable bumps that benchmark's `version`.
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-20
+
+### Changed
+
+- `hibench setup` installs hiRobot v0.0.18 into a suite's environment unless `--hirobot` says
+  otherwise. hiBench still needs only hiRobot 0.0.17 or later, and CI tests both.
+
+### Added
+
+- `hibench run --monitor` sends the whole simulated world for a 3D viewer: a `scene`
+  event (MJCF XML with absolute asset paths, `nq`) after each reset, then `scene_state`
+  (`qpos`) at the state rate. For libero, libero_plus, libero_pro, libero_mem, vla_arena,
+  robocasa and robocasa365. Policies cannot read it: the driver hooks are private and the
+  evaluator does not forward them. See [Live monitor](docs/api.md#live-monitor).
+
+- `hibench describe SUITE --json` (or `--all`): the suite's robot, simulator, tasks and
+  trials, the option its tasks depend on, whether its environment is ready on this machine,
+  and the `hibench run` arguments of one episode, as JSON with `"schema": 1` for launchers
+  such as hiUI. `variants.robots` gives each variant's robot, so one call covers every
+  `-o wbc=...` of LocoManiLab. See [describe](docs/api.md#describe).
+- `hibench run --first-trial K` runs trials `K` onward of each task with the seeds they get
+  in a full run, e.g. `--tasks 2 --trials 1 --first-trial 3` for one episode.
+- `hibench run --track agent` (and `run_benchmark(..., track="agent")`): an evaluation
+  track for agents that act through skills. Tasks, seeds, scenes and the success check are
+  the standard protocol's; each episode gets 3x the suite's step budget (`ceil(3 *
+  max_steps)`, e.g. 900 steps for libero_goal). The run spec records `track` and
+  `step_factor`, so agent runs never merge or resume with standard ones, and the report
+  labels them. A standard run's spec is unchanged. `hibench describe` lists the tracks
+  (`tracks`), and `describe --track agent` gives the agent budgets. See
+  [Tracks](docs/api.md#tracks).
+- Each `per_task` entry of the summary JSON adds `steps_mean`, `steps_max` and
+  `wall_s_mean`: the steps and wall time the episodes used.
+- Every episode record (`per_episode`, `episodes.jsonl`) and every `per_task` entry has
+  `max_steps`, the step budget it ran under, so a result says its budget without the
+  suite's table. Older results load with `None`.
+- `hibench setup locomanilab --check` checks a LocoManiLab environment (imports and
+  `$LOCOMANILAB_ROOT`); it does not build one.
+
 ## [0.0.5] - 2026-12-18
 
 ### Changed
@@ -266,6 +304,7 @@ Needs hiRobot 0.0.9 or later.
   with its simulator as an extra and tests against a fake simulator. None has a model baseline yet.
 - **Policies**: the built-in `idle`, for checking a suite without a model.
 
+[0.0.6]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3

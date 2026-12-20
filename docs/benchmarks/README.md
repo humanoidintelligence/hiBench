@@ -71,8 +71,9 @@ hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
 
 `hibench setup` builds these suites end to end: `metaworld`, `libero`,
 `libero_plus`, `libero_pro`, `libero_mem`, `vla_arena`, `adroit`, `robocasa`,
-`robocasa365` and `bigym`. For `handson`, `robodojo`, `behavior`, `robotwin` and
-`vln_ce` (Isaac Sim, compiled CuRobo, habitat-sim from source) it only checks:
+`robocasa365` and `bigym`. For `handson`, `robodojo`, `behavior`, `robotwin`,
+`vln_ce` and `locomanilab` (Isaac Sim, compiled CuRobo, habitat-sim from source,
+LocoManiLab's own checkout) it only checks:
 build the environment from the suite's page, then
 `hibench setup <suite> --check --name <env>` reports what is missing.
 

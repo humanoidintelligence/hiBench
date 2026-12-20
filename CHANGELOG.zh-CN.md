@@ -9,6 +9,36 @@
 
 ## [未发布]
 
+## [0.0.6] - 2026-12-20
+
+### 变更
+
+- 不给 `--hirobot` 时，`hibench setup` 往套件环境里装 hiRobot v0.0.18。hiBench 仍然只需要 hiRobot 0.0.17
+  或更高版本，CI 两个版本都测。
+
+### 新增
+
+- `hibench run --monitor` 把整个仿真世界发给 3D 查看器：每次 reset 后发一个 `scene` 事件（MJCF XML，资源是
+  绝对路径，带 `nq`），之后按状态频率发 `scene_state`（`qpos`）。支持 libero、libero_plus、libero_pro、libero_mem、
+  vla_arena、robocasa 和 robocasa365。policy 读不到它：driver 的钩子是私有的，evaluator 不转发。
+  见[实时 monitor](docs/api.zh-CN.md#实时-monitor)。
+
+- `hibench describe SUITE --json`（或 `--all`）：输出套件的机器人、仿真器、任务和 trial 数，任务列表取决于哪个选项，
+  本机环境是否就绪，以及跑一个 episode 时 `hibench run` 的参数。JSON 带 `"schema": 1`，给 hiUI 这类启动器读。
+  `variants.robots` 给出每个变体的机器人，一次调用就覆盖 LocoManiLab 的每个 `-o wbc=...`。
+  见 [describe](docs/api.zh-CN.md#describe)。
+- `hibench run --first-trial K` 从每个任务的第 `K` 个 trial 开始跑，种子和完整评测时一样，例如
+  `--tasks 2 --trials 1 --first-trial 3` 只跑一个 episode。
+- `hibench run --track agent`（以及 `run_benchmark(..., track="agent")`）：给通过技能动作的 agent 的评测赛道。
+  任务、种子、场景和成功判定都是标准协议的，每个 episode 的步数预算是套件的 3 倍（`ceil(3 * max_steps)`，比如
+  libero_goal 是 900 步）。运行 spec 记下 `track` 和 `step_factor`，所以 agent 运行不会和 standard 运行合并或续跑，
+  报告里也会标出来。standard 运行的 spec 不变。`hibench describe` 列出赛道（`tracks`），`describe --track agent`
+  给出 agent 预算。见[赛道](docs/api.zh-CN.md#赛道)。
+- 汇总 JSON 的每个 `per_task` 条目加了 `steps_mean`、`steps_max`、`wall_s_mean`：episode 实际用掉的步数和墙钟时间。
+- 每条 episode 记录（`per_episode`、`episodes.jsonl`）和每个 `per_task` 条目都有 `max_steps`：这次实际用的步数预算，
+  结果自己就说明了预算，不用再查套件的表。旧结果读进来是 `None`。
+- `hibench setup locomanilab --check` 检查 LocoManiLab 环境（能否导入、`$LOCOMANILAB_ROOT`），不负责建环境。
+
 ## [0.0.5] - 2026-12-18
 
 ### 变更
@@ -190,6 +220,7 @@
   和 `vla_eval`，每个都把自己的仿真器做成一个 extra，并有对着假仿真器的测试。目前都还没有模型基线。
 - **Policy**：内置的 `idle`，用来不接模型就检查一个套件。
 
+[0.0.6]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4
 [0.0.3]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.3

@@ -121,6 +121,10 @@ python scripts/hf/download.py assets \
 
 Render headless with `MUJOCO_GL=egl`.
 
+`hibench setup locomanilab --check --name <env>` checks this environment: the imports, and
+that `$LOCOMANILAB_ROOT` points at the checkout with the SONIC `v1_1` weights. It does not
+build anything.
+
 ## Smoke run
 
 ```bash

@@ -79,6 +79,7 @@ from hirobot import (
 )
 
 from hibench.benchmarks._gripper import gripper_mode
+from hibench.benchmarks._scene import scene_mjcf, scene_qpos
 
 #: Episode budget per suite: the longest training demo plus margin (openpi's
 #: ``examples/libero/main.py``; the same in vla-evaluation-harness).
@@ -398,6 +399,14 @@ class LiberoRobot(Robot):
     def base_pose(self) -> np.ndarray:
         """The robot base's world pose ``[x, y, z, qx, qy, qz, qw]`` this episode."""
         return np.concatenate([self._base_pos, self._base_quat])
+
+    # Private: for a viewer (``--monitor``) only; the evaluator never forwards them.
+
+    def _scene_mjcf(self) -> str | None:
+        return scene_mjcf(self._env) if self._env is not None else None
+
+    def _scene_qpos(self) -> list[float] | None:
+        return scene_qpos(self._env) if self._env is not None else None
 
     def _to_base(self, pos: np.ndarray, quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """A world-frame position and ``[x, y, z, w]`` quaternion in the base frame.

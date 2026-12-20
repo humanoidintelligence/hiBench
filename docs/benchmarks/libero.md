@@ -49,6 +49,7 @@ which the published pi0 / pi0.5 LIBERO numbers come from.
 | Images | `agentview` and `wrist`, 256x256, rotated 180 degrees (`[::-1, ::-1]`) as openpi trained on them |
 | `hold()` / `idle_step()` | `hold()` sends nothing (a delta controller has no command that holds still; to hold a pose, send it as `CARTESIAN` every tick). `idle_step()` steps one tick with a zero delta and the last gripper command |
 | `now()` | Simulated time since the last reset |
+| Live monitor | With `hibench run --monitor`, the whole scene (MJCF, about 100 KB, `nq` 48 on `libero_spatial` task 0) and its `qpos` go to the viewer as `scene` / `scene_state` events. A policy cannot read them; see [Live monitor](../api.md#live-monitor) |
 
 ## Options
 
