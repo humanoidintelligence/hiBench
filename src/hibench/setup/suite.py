@@ -23,6 +23,7 @@ The report and its modes are in :mod:`hibench.setup.report`.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shlex
@@ -31,7 +32,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -291,6 +292,66 @@ def _env_check(m: Manifest, t: Target, env: dict[str, str], mode: str,
     return False
 
 
+#: What an agent-track run needs on top (``hirobot[mcp]``'s ``mcp`` requirement).
+MCP_REQUIREMENT = "mcp>=2.3,<3"
+
+
+def _mcp(t: Target, env: dict[str, str], rep: SuiteReport) -> None:
+    """Whether ``mcp`` imports in the env. Optional: only the agent track's MCP policies need it.
+
+    Not installed by setup: in an env with exact pins (Isaac Sim's) it moves them.
+    """
+    if check_status([str(t.python), "-c", "import mcp"], env=env) == "ok":
+        rep.add("env", "mcp", "ok", "importable (agent track)", required=False)
+        return
+    rep.add("env", "mcp", "missing", "not installed; only the agent track (hiUI / hiAgent "
+            "MCP policies) needs it",
+            f"{shlex.quote(str(t.python))} -m pip install {shlex.quote(MCP_REQUIREMENT)} "
+            "(it may upgrade packages the env pins; run pip check after)", required=False)
+
+
+@contextlib.contextmanager
+def _environ(env: dict[str, str]) -> Iterator[None]:
+    """``os.environ`` is ``env`` inside the block."""
+    old = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(env)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+
+
+def _task_assets(m: Manifest, env: dict[str, str], rep: SuiteReport) -> None:
+    """How many tasks have their assets on disk (``Benchmark.task_assets``), when the suite says.
+
+    Read in this process with the suite env's variables (e.g. ``$ROBODOJO_ROOT``). A suite
+    whose hook returns ``None`` for every task adds no item; no task with assets is missing.
+    """
+    from hibench.registry import available_benchmarks, make_benchmark
+
+    if m.suite not in available_benchmarks():
+        return
+    with _environ(env):
+        try:
+            bench = make_benchmark(m.suite)
+            have = [bench.task_assets(task) for task in bench.tasks()]
+        except Exception as exc:  # noqa: BLE001 - informational; the check covers the rest
+            rep.add("data", "task-assets", "unknown", f"could not tell: {exc}", required=False)
+            return
+    known = [h for h in have if h is not None]
+    if not known:
+        return
+    n, total = sum(known), len(have)
+    if n:
+        rep.add("data", "task-assets", "ok", f"{n}/{total} tasks have their assets "
+                "(hibench describe: tasks[].assets)")
+    else:
+        rep.add("data", "task-assets", "missing", f"0/{total} tasks have their assets",
+                f"download the suite's assets, see {m.docs}")
+
+
 def _data(m: Manifest, t: Target, plan: Plan, env: dict[str, str],
           adopted: bool, rep: SuiteReport) -> None:
     if adopted and m.assets:
@@ -349,8 +410,12 @@ def setup_suite(m: Manifest, home: Path, facts: Facts, mode: str, smoke: bool,
         else:
             env = env_steps(m, t, plan, hirobot, hibench)
         checked = _env_check(m, t, env, mode, rep)
+        if checked:
+            _mcp(t, env, rep)
         rep.items += hirobot_setup(m, t, mode, env, quiet=quiet)
         _data(m, t, plan, env, adopted or not m.auto, rep)
+        if t.python.is_file():
+            _task_assets(m, env, rep)
     except InstallError as exc:
         plan._pending = {}
         rep.add("env", "install", "failed", str(exc))

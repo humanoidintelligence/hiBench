@@ -60,6 +60,47 @@ def test_describe_robodojo_and_locomanilab(capsys):
     assert amo["robot"]["action_modes"] == ["base_velocity", "position"]
     assert amo["variants"]["robots"] == robots
     assert len(amo["tasks"]) == len(lm["tasks"]) == 234
+    assert {t["assets"] for t in lm["tasks"]} == {None}  # locomanilab does not say
+
+
+def _robodojo_checkout(root, layouts):
+    """A fake RoboDojo checkout: ``layouts`` is ``{file name: layout dict}`` in seed 0."""
+    (root / "task" / "RoboDojo").mkdir(parents=True)
+    (root / "task" / "RoboDojo" / "task_registry.py").write_text("")
+    folder = root / "Assets" / "Eval_Layout" / "RoboDojo" / "arx_x5" / "0"
+    folder.mkdir(parents=True)
+    for name, layout in layouts.items():
+        (folder / name).write_text(json.dumps(layout))
+    return root
+
+
+def test_robodojo_task_assets_follow_the_layouts(tmp_path, monkeypatch, capsys):
+    from hibench.benchmarks.robodojo import missing_assets
+
+    layout = {"Rigid": {"bowl": [{"category_idx": 1}, {"category_idx": 1, "type": "cluttered"}]},
+              "Room": {"default": "Simple_Room"}, "Table": {"default": "material_0001"},
+              "Ground": {"materials": {"default": "material_0002"}},
+              "Background": {"category_name": "sky.hdr"}}
+    root = _robodojo_checkout(tmp_path / "rd", {"stack_bowls_0.json": layout,
+                                                "stack_bowls_random_0.json": layout})
+    need = ["Background/sky.hdr", "Material/material_0001", "Material/material_0002",
+            "Object/RoboDojo/Clutter/bowl/00001", "Object/RoboDojo/Rigid/bowl/00001",
+            "Room/Simple_Room"]
+    assert missing_assets(root, "arx_x5", 0, "stack_bowls") == need
+    for p in need:
+        (root / "Assets" / p).mkdir(parents=True)
+    assert missing_assets(root, "arx_x5", 0, "stack_bowls") == []
+    assert missing_assets(root, "arx_x5", 0, "push_T") == ["no eval layouts for push_T"]
+    assert "no eval layouts at" in missing_assets(root, "arx_x5", 1, "stack_bowls")[0]
+
+    monkeypatch.setenv("ROBODOJO_ROOT", str(root))
+    (rd,) = _describe_json(capsys, "robodojo")
+    have = {t["name"]: t["assets"] for t in rd["tasks"]}
+    assert have["stack_bowls"] is True and have["stack_bowls_random"] is True
+    assert sum(have.values()) == 2 and set(have.values()) == {True, False}
+    monkeypatch.delenv("ROBODOJO_ROOT")
+    (rd,) = _describe_json(capsys, "robodojo")
+    assert {t["assets"] for t in rd["tasks"]} == {None}  # no checkout: cannot tell
 
 
 def test_describe_all_and_bad_arguments(capsys):
@@ -121,7 +162,7 @@ def test_readiness_reports_named_env(tmp_path, monkeypatch):
 def test_locomanilab_manifest_is_check_only():
     m = {m.suite: m for m in mf.all_manifests()}["locomanilab"]
     assert not m.auto and m.docs == "docs/benchmarks/locomanilab.md#environment"
-    assert [s.name for s in m.manual] == ["locomanilab-root"]
+    assert [s.name for s in m.manual] == ["locomanilab-root", "amo-weights"]
 
 
 # ------------------------------------------------------------------ --first-trial

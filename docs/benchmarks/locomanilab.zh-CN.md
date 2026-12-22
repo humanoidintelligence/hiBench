@@ -44,8 +44,9 @@ Benchmark：`locomanilab`。[LocoManiLab](https://github.com/Gamma-Robot/LocoMan
 | `sonic`（默认） | `MOTION_LATENT`：`latent` = SONIC 的 64 维 motion token，由 SONIC 解码器解码（跳过编码器）。超过 `|1.25|` 的 token 在训练范围之外 |
 | `heft` | `MOTION_CLIP`，一个单帧关节空间 `MotionClip`：`joint_names` = 29 个身体关节，`joint_pos` `(1, 29)` rad，`root_pos` `(1, 3)` m，`root_quat` `(1, 4)` `[x, y, z, w]`，即 episode 自身坐标系里的参考根（第一帧为原点，yaw 0） |
 | `amo` | `parts["base"]` `BASE_VELOCITY` = `[vx, vy, wz]`（躯干坐标系，m/s 和 rad/s）；`parts["upper"]` `POSITION` = 14 个手臂目标（rad）；可选 `extra` 里 `target_yaw`（rad，相对起始朝向）、`rpy`（3，躯干指令）和 `height`（m），缺哪个就回退到控制器默认 |
+| `amo`，普通动作 | 给不认识 parts 的客户端（两种模式都在 `action_modes` 里，`action_mode_info` 有说明）。普通 `BASE_VELOCITY` 动作：手臂保持上一次指令的目标（还没有指令时保持 reset 时的位置），手也保持自己的。普通 `POSITION` 动作，覆盖 `joint_pos` 的 43 个关节：发出 14 个手臂和 14 个手指的值，底盘速度为 0；15 个腿和腰的值被忽略（这些关节归 WBC）。录制的指令在 `|vx| <= 0.6`、`|vy| <= 0.5`、`|wz| <= 0.5` 之内，更大的值不截断照样发出 |
 | 手指 | 14 个位置目标（rad），左 7 后右 7，Dex3 顺序，名字放在 `Action.joint_names`（`direct_joints`）；`amo` 下放在 `parts["hands"]`。不带手指的动作让手保持张开，与上游一致 |
-| 辅助函数 | `to_wbc_action` 把 Action 变成指令 dict，`from_wbc_action` 变回来 |
+| 辅助函数 | `to_wbc_action` 把 Action 变成指令 dict，`from_wbc_action` 变回来；`compose_amo` 把普通 amo 动作拼成 parts 形式 |
 | 保持 | `hold()` 清空指令（`set_vla_action(None)`），把机器人交回 WBC 自己的站立行为；`idle_step` 在保持的指令下步进一次 |
 | `joint_pos` | 43 维标准状态（`observation.state`）：腿、腰、左臂、左手指、右臂、右手指。不给 `joint_vel` |
 | `base_position`、`base_orientation` | `robot0_base_pos`；`robot0_base_quat`（robosuite xyzw == hiRobot 顺序） |
@@ -107,7 +108,8 @@ python scripts/hf/download.py assets \
 无显示器渲染用 `MUJOCO_GL=egl`。
 
 `hibench setup locomanilab --check --name <env>` 检查这个环境：能不能导入，以及 `$LOCOMANILAB_ROOT`
-是否指向带 SONIC `v1_1` 权重的源码。它不装任何东西。
+是否指向带 SONIC `v1_1` 权重和 AMO 权重的源码（`amo-weights`，给 `-o wbc=amo` 用；用
+`download_g1_checkpoints.py --family amo` 下载，18.6 MiB）。它不装任何东西。
 
 ## 冒烟测试
 

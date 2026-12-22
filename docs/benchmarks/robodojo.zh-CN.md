@@ -39,6 +39,7 @@ episode 以错误结束。
 | `trials` | 各任务的 `eval_nums` | 每个任务的 episode 数 |
 | `max_steps` | 各任务的 `step_lim` | 所有任务统一使用的步数预算 |
 | `root` | `$ROBODOJO_ROOT` | RoboDojo 的 checkout |
+| `cartesian` | `false` | `true`：手臂还接受 `CARTESIAN` / `CARTESIAN_DELTA` 末端目标，由 RoboDojo 的 cuRobo IK 求解（见接口）。关闭时是 RoboDojo 公布的动作空间。这个选项属于运行的 spec，所以这样的运行不会和标准运行合并统计 |
 
 ```bash
 ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
@@ -50,9 +51,10 @@ ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
 | | |
 |---|---|
 | 动作 | `POSITION`：`joint_target` 包含 12 个手臂关节（先左 `joint1-6`，再右）；`gripper["left"]` / `gripper["right"]` 为开合度，已是 hiRobot 的约定（`[0, 1]`，0 为闭合），原样传递。缺少的夹爪保持上一次指令的值；两个夹爪初始为张开 |
+| 末端控制（`-o cartesian=true`） | `CARTESIAN`：`ee_targets["left"]` / `["right"]` 为 `ee_poses` 坐标系下的 `[x, y, z, qx, qy, qz, qw]`。`CARTESIAN_DELTA`：`[dx, dy, dz, dax, day, daz]`（在该坐标系下施加的轴角旋转），加到该臂上一次的目标上；`reset`、`hold()` 和 `POSITION` 动作之后，目标从测得的位姿重新开始。每只被指定的手臂由 RoboDojo 的 cuRobo IK（`robot_manager.solve_ik`）解出 6 个关节，再作为一次 `POSITION` 步发出；没指定的手臂保持上一次的关节指令。IK 无解时 `send_action` 抛出 `ValueError`，写明手臂和目标，不发送任何动作。此时 hiRobot 的 MCP 工具会列出 `move_to_pose` |
 | 步 | 一次 `send_action` 即一次 RoboDojo 的 `take_action`：关节和夹爪在 10 个物理步（0.04 s）内插值到目标，然后运行任务的检查 |
 | 图像 | `cam_head`、`cam_left_wrist`、`cam_right_wrist`（480x640 RGB）。渲染较慢，所以只在 policy 请求观测时才渲染 |
-| 状态 | `joint_pos` 为 12 个手臂关节，`gripper` 为两个开合度，`ee_poses` 为环境坐标系中 `link6` 的位姿，格式为 `[x, y, z, qx, qy, qz, qw]`，`extra["qpos"]` 为 14 维 `[left 6, left gripper, right 6, right gripper]`（左臂 6 个关节、左夹爪、右臂 6 个关节、右夹爪），`extra["detailed_instruction"]` 为 RoboDojo 的长任务描述 |
+| 状态 | `joint_pos` 为 12 个手臂关节，`gripper` 为两个开合度，`ee_poses` 为环境坐标系中 `link6` 的位姿，格式为 `[x, y, z, qx, qy, qz, qw]`，`extra["qpos"]` 为 14 维 `[left 6, left gripper, right 6, right gripper]`（左臂 6 个关节、左夹爪、右臂 6 个关节、右夹爪）。不提供 RoboDojo 的 `extra_info["detailed_instruction"]`：它的末尾是任务的评分细则，而 policy 看不到任何计分数据 |
 | 指令 | 由环境按 episode 抽取；与语言相关的任务会填入颜色、类别或目标物体 |
 | 复位 | 关闭上一个场景，在下一个布局上重新启动仿真，与 RoboDojo 的评测循环一致；稳定场景的步数不计入 episode 的步数 |
 | `hold()` / `idle_step()` | 发送当前的手臂关节和上一次的夹爪值（一次 `take_action`，所以 RoboDojo 也会计数） |
@@ -61,7 +63,9 @@ ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
 ## 环境
 
 `hibench setup` 不会建这个环境。按下面的步骤手动搭建，之后
-`hibench setup robodojo --check --name <env>` 会报告缺什么（见[安装套件](README.zh-CN.md#安装套件)）。
+`hibench setup robodojo --check --name <env>` 会报告缺什么（见[安装套件](README.zh-CN.md#安装套件)）。其中
+`task-assets` 一项数出有多少任务的评测布局，以及布局用到的物体、房间、材质和背景都在 `$ROBODOJO_ROOT/Assets` 下；
+`hibench describe robodojo` 给出每个任务的 `assets`。
 
 Python 3.11，Isaac Sim 5.1，CUDA 12.8 版 torch，以及 RoboDojo 自己的 Isaac Lab 和 cuRobo 分支。Isaac Sim 需要
 RTX GPU。

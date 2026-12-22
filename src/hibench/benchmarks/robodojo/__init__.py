@@ -11,6 +11,7 @@ from hibench.benchmarks.robodojo.driver import (
     PHYSICS_DT,
     RoboDojoRobot,
     layout_files,
+    missing_assets,
     robodojo_embodiment,
     wxyz_to_xyzw,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "RoboDojoBenchmark",
     "RoboDojoRobot",
     "layout_files",
+    "missing_assets",
     "robodojo_embodiment",
     "wxyz_to_xyzw",
 ]

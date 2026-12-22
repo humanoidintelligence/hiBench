@@ -553,6 +553,24 @@ def test_success_ends_the_episode_through_the_evaluator():
     assert result.action_modes == ["cartesian_delta"]
 
 
+def test_policy_sees_no_reward_or_scoring_extra():
+    bench = FakeLibero(success_at=11, trials=1)  # the first action succeeds
+    seen = {}
+
+    class Peek(Policy):
+        def rollout(self, robot, episode):
+            robot.connect()
+            robot.reset()
+            robot.send_action(_delta())
+            obs = robot.get_observation()
+            seen.update(reward=getattr(robot, "reward", None), extra=set(obs.extra))
+            robot.disconnect()
+
+    ep = run_benchmark(bench, Peek(), task_ids=[0]).episodes[0]
+    assert ep.success and ep.reward == 1.0  # the driver's reward reaches the record
+    assert seen == {"reward": None, "extra": {"arm_joint_pos"}}  # but not the policy
+
+
 def test_the_result_records_an_absolute_pose_run():
     """A run that used ``cartesian`` says so per episode and for the whole result."""
     bench = FakeLibero(trials=2, max_steps=4)

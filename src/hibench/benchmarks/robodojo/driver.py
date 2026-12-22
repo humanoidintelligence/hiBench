@@ -26,13 +26,25 @@ and ``eval_env.py`` at commit ``c3af1ac``, one env per process as for a policy w
   ``gripper["right"]`` the openings. RoboDojo's ``ee_joint_state`` is already
   hiRobot's convention (``[0, 1]``, 0 closed, 1 open; the arms start open), so it is
   passed through. A missing gripper keeps its last commanded value.
+* With ``cartesian=True`` the robot also takes ``CARTESIAN`` and ``CARTESIAN_DELTA``
+  for ``left`` / ``right``, solved to arm joints by RoboDojo's own cuRobo IK
+  (``robot_manager.solve_ik``, as its eval does for an ``ee`` policy) and then sent
+  as above, so a step is still one ``take_action``. Targets are in the frame of
+  ``ee_poses`` (``link6``, env frame, ``[x, y, z, qx, qy, qz, qw]``).
+  ``CARTESIAN_DELTA`` is ``[dx, dy, dz, dax, day, daz]`` (an axis-angle rotation
+  applied in that frame), added to the arm's last target; targets start from the
+  measured pose after ``reset``, ``hold`` and a ``POSITION`` action. An arm the
+  action does not name keeps its last joint command. If the IK finds no solution,
+  ``send_action`` raises ``ValueError`` and nothing is sent (the arms do not move,
+  no step is spent).
 * Observations: ``images`` from ``cam_head``, ``cam_left_wrist`` and
   ``cam_right_wrist`` (480x640 RGB). ``joint_pos`` is the 12 arm joints, ``gripper``
   the two openings, ``ee_poses`` the ``link6`` poses in the env frame converted from
   RoboDojo's ``[x, y, z, qw, qx, qy, qz]`` to hiRobot's ``[x, y, z, qx, qy, qz, qw]``,
-  ``extra["qpos"]`` the 14-D ``[left 6, left gripper, right 6, right gripper]`` and
-  ``extra["detailed_instruction"]`` RoboDojo's long task text. Rendering is slow, so
-  it happens only when the policy asks for an observation.
+  ``extra["qpos"]`` the 14-D ``[left 6, left gripper, right 6, right gripper]``.
+  RoboDojo's ``extra_info["detailed_instruction"]`` (the task description followed by
+  its scoring rubric) is not given: a policy sees no scoring data. Rendering is slow,
+  so it happens only when the policy asks for an observation.
 * ``success`` is RoboDojo's verdict at the end of the episode (the task's reward
   reaching 1, before ``step_lim``); ``done`` is RoboDojo's ``end_flag``.
   :meth:`episode_score` is RoboDojo's per-episode score (100 on success, else the
@@ -85,6 +97,9 @@ CONTROL_HZ = 25
 #: Kit extensions RoboDojo's ``scripts/eval_policy.sh`` enables.
 KIT_EXTENSIONS = ("isaacsim.replicator.behavior", "isaacsim.sensors.camera")
 
+#: ``action_modes`` with the ``cartesian`` option.
+CARTESIAN_MODES = (ControlMode.POSITION, ControlMode.CARTESIAN, ControlMode.CARTESIAN_DELTA)
+
 MISSING = ("The robodojo benchmark needs RoboDojo, Isaac Sim 5.1 and RoboDojo's Isaac Lab and "
            "cuRobo forks; install hibench[robodojo] in its own environment "
            "(see docs/benchmarks/robodojo.md).")
@@ -114,6 +129,43 @@ def wxyz_to_xyzw(pose: Sequence[float]) -> np.ndarray:
     return np.concatenate([p[:3], p[4:7], p[3:4]])
 
 
+def xyzw_to_wxyz(pose: Sequence[float]) -> np.ndarray:
+    """hiRobot pose ``[x, y, z, qx, qy, qz, qw]`` -> RoboDojo ``[x, y, z, qw, qx, qy, qz]``."""
+    p = np.asarray(pose, dtype=np.float64).reshape(-1)
+    if p.shape[0] != 7:
+        raise ValueError(f"pose must have 7 values, got {p.shape[0]}")
+    return np.concatenate([p[:3], p[6:7], p[3:6]])
+
+
+def _quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Hamilton product of quaternions ``[x, y, z, w]``."""
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return np.array([aw * bx + ax * bw + ay * bz - az * by,
+                     aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw,
+                     aw * bw - ax * bx - ay * by - az * bz])
+
+
+def _axis_angle_quat(v: np.ndarray) -> np.ndarray:
+    """Axis-angle vector -> quaternion ``[x, y, z, w]``."""
+    angle = float(np.linalg.norm(v))
+    if angle < 1e-12:
+        return np.array([0.0, 0.0, 0.0, 1.0])
+    return np.concatenate([np.sin(angle / 2) * v / angle, [np.cos(angle / 2)]])
+
+
+def apply_delta(pose: np.ndarray, delta: Sequence[float]) -> np.ndarray:
+    """``pose`` ``[x, y, z, qx, qy, qz, qw]`` moved by ``[dx, dy, dz, dax, day, daz]``.
+
+    Position is added; the rotation is applied in the frame the pose is in
+    (left-multiplied), as hiRobot's ``mink_ik`` layer does.
+    """
+    d = np.asarray(delta, dtype=np.float64).reshape(-1)
+    q = _quat_mul(_axis_angle_quat(d[3:]), np.asarray(pose[3:], dtype=np.float64))
+    return np.concatenate([np.asarray(pose[:3], dtype=np.float64) + d[:3], q / np.linalg.norm(q)])
+
+
 def resolve_root(root: str | os.PathLike | None) -> Path:
     """The RoboDojo checkout: ``root`` if given, else ``$ROBODOJO_ROOT``."""
     value = root or os.environ.get("ROBODOJO_ROOT")
@@ -136,6 +188,48 @@ def layout_files(root: Path, config_name: str, seed: int, task_name: str) -> lis
     pattern = re.compile(rf"{re.escape(task_name)}_\d+\.json")
     files = [p for p in folder.iterdir() if pattern.fullmatch(p.name)]
     return sorted(files, key=lambda p: int(p.stem.rsplit("_", 1)[-1]))
+
+
+#: Layout sections whose instances are object models (``layout_manager.load_saved_layout``).
+_OBJECT_KEYS = ("Rigid", "Dynamic", "Geometry", "Articulation", "Garment", "Fluid")
+
+
+def missing_assets(root: Path, config_name: str, seed: int, task_name: str) -> list[str]:
+    """What the task's eval layouts reference that is not under ``root/Assets``.
+
+    No layouts at all is one entry. Otherwise, for every layout: each object model
+    (``Object/RoboDojo/<section or Clutter>/<category>/<index:05d>``), the room
+    (``Room/<name>``), the table and ground materials (``Material/<name>``) and the
+    background (``Background/<file>``), the paths RoboDojo's ``layout_manager`` loads.
+    A file check only: it reads the layout JSONs, not the models.
+    """
+    import json
+
+    try:
+        files = layout_files(root, config_name, seed, task_name)
+    except RuntimeError as exc:
+        return [str(exc)]
+    if not files:
+        return [f"no eval layouts for {task_name}"]
+    assets = root / "Assets"
+    need: set[str] = set()
+    for f in files:
+        layout = json.loads(f.read_text())
+        for key in _OBJECT_KEYS:
+            for cat, instances in (layout.get(key) or {}).items():
+                for inst in instances:
+                    sub = "Clutter" if inst.get("type") == "cluttered" else key
+                    need.add(f"Object/RoboDojo/{sub}/{cat}/{int(inst['category_idx']):05d}")
+        if (room := (layout.get("Room") or {}).get("default")):
+            need.add(f"Room/{room}")
+        if (table := (layout.get("Table") or {}).get("default")):
+            need.add(f"Material/{table}")
+        ground = ((layout.get("Ground") or {}).get("materials") or {}).get("default")
+        if ground:
+            need.add(f"Material/{ground}")
+        if (bg := (layout.get("Background") or {}).get("category_name")):
+            need.add(f"Background/{bg}")
+    return sorted(p for p in need if not (assets / p).exists())
 
 
 def _app() -> Any:
@@ -185,17 +279,26 @@ class RoboDojoRobot(Robot):
         seed: Eval-layout set (``Assets/Eval_Layout/RoboDojo/<config>/<seed>``; 0, 1
             or 2), RoboDojo's ``--seed``.
         root: RoboDojo checkout; ``$ROBODOJO_ROOT`` when ``None``.
+        cartesian: Also take ``CARTESIAN`` and ``CARTESIAN_DELTA`` end-effector targets
+            for ``left`` / ``right``, solved by RoboDojo's cuRobo IK.
     """
 
     simulated = True
-    action_modes = (ControlMode.POSITION,)
+    action_modes: tuple[ControlMode, ...] = (ControlMode.POSITION,)
 
     def __init__(self, task_name: str, config_name: str = "arx_x5", seed: int = 0,
-                 root: str | None = None) -> None:
+                 root: str | None = None, cartesian: bool = False) -> None:
         self.task_name = task_name
         self.config_name = config_name
         self.seed = int(seed)
         self.root = root
+        self.cartesian = bool(cartesian)
+        if self.cartesian:
+            self.action_modes = CARTESIAN_MODES
+        # Per-arm pose targets ([x, y, z, qx, qy, qz, qw], ee_poses frame) of the last
+        # cartesian command; None until one, and again after reset / hold / POSITION.
+        self._targets: dict[str, np.ndarray] | None = None
+        self._cmd: np.ndarray | None = None  # last 12 arm joints sent
         self.instruction: str = task_name
         self.layout_id: int | None = None
         self._embodiment = robodojo_embodiment()
@@ -325,6 +428,7 @@ class RoboDojoRobot(Robot):
         self._grip = {a: 1.0 for a in ARMS}
         self._physics_steps = 0
         self._obs = None
+        self._targets, self._cmd = None, None
 
     def _close_episode(self) -> None:
         if self._live:
@@ -377,10 +481,9 @@ class RoboDojoRobot(Robot):
         joints = {a: np.asarray(state[f"{a}_arm_joint_state"], dtype=np.float64) for a in ARMS}
         grip = {a: float(np.asarray(state[f"{a}_ee_joint_state"]).reshape(-1)[0]) for a in ARMS}
         qpos = np.concatenate([joints["left"], [grip["left"]], joints["right"], [grip["right"]]])
+        # RoboDojo's extra_info["detailed_instruction"] is not passed on: it ends in the
+        # task's scoring rubric ("## Scoring", the partial-credit levels).
         extra: dict[str, Any] = {"qpos": qpos}
-        detailed = (raw.get("extra_info") or {}).get("detailed_instruction")
-        if detailed:
-            extra["detailed_instruction"] = detailed
         return Observation(
             joint_pos=np.concatenate([joints["left"], joints["right"]]),
             gripper=grip,
@@ -414,8 +517,13 @@ class RoboDojoRobot(Robot):
     def _send_action(self, action: Action) -> None:
         if not self._live:
             raise RuntimeError("RoboDojoRobot.reset() must be called before send_action().")
+        if action.mode in (ControlMode.CARTESIAN, ControlMode.CARTESIAN_DELTA) and self.cartesian:
+            self._send_cartesian(action)
+            return
         if action.mode != ControlMode.POSITION:
-            raise ValueError(f"RoboDojo takes POSITION actions, got {action.mode}")
+            takes = ", ".join(m.name for m in self.action_modes)
+            hint = "" if self.cartesian else " (cartesian targets need -o cartesian=true)"
+            raise ValueError(f"RoboDojo takes {takes} actions, got {action.mode}{hint}")
         if action.joint_target is None:
             raise ValueError("RoboDojo action needs joint_target (12 arm joints)")
         target = np.asarray(action.joint_target, dtype=np.float64).reshape(-1)
@@ -423,10 +531,62 @@ class RoboDojoRobot(Robot):
             raise ValueError(f"joint_target has {target.shape[0]} values, expected "
                              f"{len(ARM_JOINTS)} (left 6 then right 6 arm joints)")
         grip = {a: float(action.gripper.get(a, self._grip[a])) for a in ARMS}
+        self._targets = None  # the next cartesian command starts from the measured pose
         self._step(target, grip)
+
+    def _measured_poses(self) -> dict[str, np.ndarray]:
+        """Each arm's ``link6`` pose, as ``ee_poses`` reports it, read without rendering."""
+        rm = self._env.robot_manager
+        arms = [r for r in rm.robot_list if r.type == "target"]
+        return {a: wxyz_to_xyzw(rm.get_real_endpose(r, env_idx_list=[0])[0])
+                for a, r in zip(ARMS, arms)}
+
+    def _send_cartesian(self, action: Action) -> None:
+        """Solve each named arm's target with RoboDojo's cuRobo IK, then send the joints."""
+        delta = action.mode == ControlMode.CARTESIAN_DELTA
+        unknown = sorted(set(action.ee_targets) - set(ARMS))
+        if unknown:
+            raise ValueError(f"RoboDojo has no end-effector(s) {unknown}; "
+                             f"cartesian targets: {list(ARMS)}")
+        if not action.ee_targets:
+            raise ValueError(f"RoboDojo {action.mode.value} action needs ee_targets "
+                             f"for {' and/or '.join(ARMS)}")
+        targets = dict(self._targets) if self._targets is not None else self._measured_poses()
+        for arm, value in action.ee_targets.items():
+            v = np.asarray(value, dtype=np.float64).reshape(-1)
+            want = 6 if delta else 7
+            if v.shape[0] != want or not np.all(np.isfinite(v)):
+                form = "[dx, dy, dz, dax, day, daz]" if delta else "[x, y, z, qx, qy, qz, qw]"
+                raise ValueError(f"ee_targets[{arm!r}] must be {want} finite values {form}, "
+                                 f"got {v.tolist()}")
+            if delta:
+                targets[arm] = apply_delta(targets[arm], v)
+            else:
+                norm = float(np.linalg.norm(v[3:]))
+                if norm < 1e-9:
+                    raise ValueError(f"ee_targets[{arm!r}] has a zero quaternion: {v.tolist()}")
+                targets[arm] = np.concatenate([v[:3], v[3:] / norm])
+        rm = self._env.robot_manager
+        arms = [r for r in rm.robot_list if r.type == "target"]
+        joints = self._cmd.copy() if self._cmd is not None else self._current_joints()
+        for i, (arm, robot) in enumerate(zip(ARMS, arms)):
+            if arm not in action.ee_targets:
+                continue
+            pose = targets[arm]
+            result = rm.solve_ik(xyzw_to_wxyz(pose).tolist(), 0, robot, trans="world")
+            if result.get("status") != "Success":
+                raise ValueError(
+                    f"RoboDojo IK found no solution for the {arm} arm to "
+                    f"{np.round(pose, 4).tolist()} ([x, y, z, qx, qy, qz, qw], ee_poses "
+                    "frame); nothing was sent, the arms did not move")
+            joints[6 * i:6 * i + 6] = np.asarray(result["joint_value"], dtype=np.float64)
+        grip = {a: float(action.gripper.get(a, self._grip[a])) for a in ARMS}
+        self._step(joints, grip)
+        self._targets = targets
 
     def _step(self, target: np.ndarray, grip: dict[str, float]) -> None:
         self._grip = grip
+        self._cmd = np.asarray(target, dtype=np.float64).copy()
         self._env.take_action({
             "left_arm_joint_state": target[:6].tolist(),
             "left_ee_joint_state": [grip["left"]],

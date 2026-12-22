@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hibench"
-version = "0.0.6"
+version = "0.0.7"
 description = "A unified benchmark layer for evaluating robot policies."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -26,7 +26,7 @@ classifiers = [
 # plug-in (hibench.policies entry point), so nothing else is imported.
 dependencies = [
     "numpy>=1.21",
-    "hirobot>=0.0.17",
+    "hirobot>=0.0.19",
 ]
 
 [project.optional-dependencies]

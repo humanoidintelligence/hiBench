@@ -91,7 +91,9 @@ class Benchmark(ABC):
 
         Defaults to the success the evaluator latched from the environment
         (``robot.success``). Real-robot suites override it, e.g. to ask an
-        operator; ``ended`` says why the episode stopped.
+        operator; ``ended`` says why the episode stopped. ``robot`` is the
+        evaluator's :func:`~hibench.evaluator.scoring_view`, which also reads
+        the scoring data hidden from the policy.
         """
         return bool(robot.success)
 
@@ -106,11 +108,21 @@ class Benchmark(ABC):
     def episode_metrics(self, robot: Robot, task: Task, ended: str) -> dict[str, float]:
         """Measure one episode, after :meth:`judge`; keys must be declared in :meth:`metrics`.
 
-        ``robot`` is the evaluator (it forwards driver attributes); ``ended``
-        says why the episode stopped. Not called for an episode whose policy
+        ``robot`` is :func:`~hibench.evaluator.scoring_view` of the evaluator:
+        the evaluator's view plus the scoring data hidden from the policy
+        (``reward``, ``SCORING_ATTRS``); ``ended`` says why the episode stopped. Not called for an episode whose policy
         raised. The default measures nothing.
         """
         return {}
+
+    def task_assets(self, task: Task) -> bool | None:
+        """Whether ``task``'s assets are on disk here; ``None`` when the suite does not say.
+
+        A cheap file check, no simulator import (``hibench describe`` reports it as
+        ``tasks[].assets`` so a launcher can grey out tasks that cannot run). The default
+        does not check.
+        """
+        return None
 
     def task(self, task_id: int) -> Task:
         """Look up one task by id.

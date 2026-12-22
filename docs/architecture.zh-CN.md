@@ -15,14 +15,15 @@ hiBench 为 agent 和人形机器人而建。被评测的系统可以是每步�
 
 hiBench 位于它所评测的机器人系统之外。`Benchmark` 为每个任务构建一个仿真的 hiRobot 驱动。`run_benchmark` 把它包进一个
 `Evaluator`，交给 `Policy`，后者把它当作普通的 `Robot` 来驱动。判定结果来自评测器和基准的 `judge`，写进 `SuiteResult`、
-episode 日志和 JSON 汇总。hiBench 从不导入 hiWBC、hiVLA 或 hiAgent，有一个测试检查 `import hibench` 不加载任何模型客户端。
+episode 日志和 JSON 汇总。policy 看到的是普通的 `hirobot.Robot`，看不到任何计分数据：评测器把 `reward` 报成 `None`，
+藏起驱动的得分、进度和子目标标志，驱动也不把评分细则放进 `Observation.extra`。`judge` 通过 `scoring_view` 读这些被藏起的数据。hiBench 从不导入 hiWBC、hiVLA 或 hiAgent，有一个测试检查 `import hibench` 不加载任何模型客户端。
 包装其中某个项目的 policy 放在它自己的模块里，只在运行时才导入它。
 
 | 概念 | 职责 |
 | --- | --- |
 | `Task` | 套件中的一个任务：id、名称、指令、步数和时间预算、试验次数、汇总标签。 |
 | `Benchmark` | 评测协议：`tasks()`、`make_robot(task)`、`episode_seed`、`max_steps`、`max_wall_s`、`judge`、它声明和测量的指标（`metrics()`、`episode_metrics`），以及它的 `version`。真机套件设 `provides_robot = False`。[详情](api.zh-CN.md#benchmark)。 |
-| `Evaluator` | 交给 policy 的机器人，是环境驱动之上的一个 `hirobot.Layer`。强制使用种子，episode 中途拒绝第二次 reset，计算动作和 idle 步数，锁存成功，报告 `done`，并在 episode 结束后用 `EpisodeOver` 拒绝命令。[详情](api.zh-CN.md#evaluator)。 |
+| `Evaluator` | 交给 policy 的机器人，是环境驱动之上的一个 `hirobot.Layer`。强制使用种子，episode 中途拒绝第二次 reset，计算动作和 idle 步数，锁存成功，报告 `done`，并在 episode 结束后用 `EpisodeOver` 拒绝命令。藏起计分数据（`reward` 和 `SCORING_ATTRS` 里的名字）。[详情](api.zh-CN.md#evaluator)。 |
 | `Policy` | 被评测的系统：`rollout(robot, episode)` 运行一个 episode，可以返回一个 `SelfReport`，它只被记录、从不计分。真机套件中由 `robot()` 提供它自己的机器人。[详情](api.zh-CN.md#policy)。 |
 | `run_benchmark` | 运行选定的任务和试验，返回 `SuiteResult`：每个任务一个评测器，每次试验依次 `begin`、`rollout`、`finish`、`judge`。可以从 episode 日志续跑；设了 `continue_on_error` 时，把抛出异常的 policy 记为 `ended = "error"`。[详情](api.zh-CN.md#run_benchmark)。 |
 | `SuiteResult` | 每个任务和每个 episode 的结果；套件和每个标签分组的微平均、宏平均及其 95% 区间，有部分没跑完时为 `None`；以及标识这次运行的 `meta`。`merge` 合并拆分同一次运行的多个 worker。[详情](api.zh-CN.md#结果)。 |

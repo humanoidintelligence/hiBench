@@ -82,7 +82,8 @@ def describe(suite: str, options: dict[str, Any] | None = None,
         "variants": _variants(suite, options, bench, tasks),
         "tasks": [{"id": t.task_id, "name": t.name, "instruction": t.instruction,
                    "trials": t.trials, "max_steps": step_budget(bench, t, track=track),
-                   "max_wall_s": t.max_wall_s or None} for t in tasks],
+                   "max_wall_s": t.max_wall_s or None, "assets": bench.task_assets(t)}
+                  for t in tasks],
         # A trial index below this is valid for every task; each task's own count is in
         # tasks[].trials (RoboDojo runs 25 or 50).
         "trials": min((t.trials for t in tasks), default=0),

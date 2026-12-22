@@ -48,7 +48,7 @@ hiBench 按每个基准已发表的协议，评测一个机器人系统（**VLA 
 
 ## 安装
 
-hiBench 需要 Python 3.9 或更高版本。它已发布到 [PyPI](https://pypi.org/project/hibench/)，安装时会带上 hiRobot 0.0.17 或更高版本。
+hiBench 需要 Python 3.9 或更高版本。它已发布到 [PyPI](https://pypi.org/project/hibench/)，安装时会带上 hiRobot 0.0.19 或更高版本。
 
 ```bash
 pip install hibench              # 核心：接口约定、runner、CLI、reach 套件

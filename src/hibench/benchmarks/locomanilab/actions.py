@@ -22,6 +22,15 @@ that WBC's command space. Every command is an :class:`~hirobot.Action`:
   command, rad) and ``height`` (m). A missing optional key falls back to the
   controller's own default, as upstream's adapter does.
 
+  Under ``amo`` the driver also takes the two plain modes it lists in
+  ``action_modes``, for a generic client that knows no parts
+  (:func:`compose_amo` builds the parts form): a plain ``BASE_VELOCITY``
+  action, whose arms keep their last commanded targets (before any, the
+  measured arm positions) and whose hands keep theirs; and a plain
+  ``POSITION`` action, ``joint_target`` over the 43 :data:`STATE_JOINTS`, of
+  which the 14 arm and 14 hand values are sent with base velocity 0. Its 15 leg
+  and waist values are ignored: the WBC owns those joints.
+
 Fingers, under every WBC: 14 position targets (rad) for :data:`HAND_JOINTS`
 (left 7 then right 7, Dex3 order), named in ``Action.joint_names`` with values in
 ``joint_target`` (``direct_joints``). Under ``amo`` they go in ``parts["hands"]``
@@ -114,6 +123,53 @@ def _amo(action: Action) -> dict[str, np.ndarray]:
         q = _vector(hands.joint_target, len(HAND_JOINTS), "parts['hands'].joint_target")
         out.update(left_hand_joints=q[:7], right_hand_joints=q[7:])
     return out
+
+
+#: Indices of the arm and hand joints in :data:`STATE_JOINTS`.
+ARM_IN_STATE = [STATE_JOINTS.index(n) for n in ARM_JOINTS]
+HAND_IN_STATE = [STATE_JOINTS.index(n) for n in HAND_JOINTS]
+#: The amo velocity command upstream's teleop records (``g1_bridge/backends/amo.py``
+#: ``_amo_scale_vx`` / ``_vy`` / ``_vyaw``): the training data stays inside these.
+AMO_VELOCITY_MAX = (0.6, 0.5, 0.5)
+
+
+def compose_amo(action: Action, arms: Any, hands: Any = None) -> Action:
+    """The parts form of an amo ``action``; a parts action comes back unchanged.
+
+    ``arms`` (14, :data:`ARM_JOINTS`) and ``hands`` (14 or ``None``,
+    :data:`HAND_JOINTS`) are what a plain action leaves where they were: the last
+    commanded targets. A plain ``BASE_VELOCITY`` action keeps them (hand targets
+    named in ``joint_names`` replace ``hands``); a plain ``POSITION`` action over
+    the 43 :data:`STATE_JOINTS` replaces both and stops the base. Raises
+    ``ValueError`` on any other action.
+    """
+    if action.parts:
+        return action
+    if action.mode == ControlMode.BASE_VELOCITY:
+        if action.base_velocity is None:
+            raise ValueError("an amo BASE_VELOCITY action needs base_velocity [vx, vy, wz]")
+        v = _vector(action.base_velocity, 3, "base_velocity")
+        named = _hands(action)
+        if named is not None:
+            hands = np.concatenate(named)
+    elif action.mode == ControlMode.POSITION:
+        if action.joint_target is None:
+            raise ValueError("an amo POSITION action needs joint_target")
+        q = _vector(action.joint_target, len(STATE_JOINTS),
+                    "joint_target (the 43 STATE_JOINTS)")
+        v = np.zeros(3, dtype=np.float32)
+        arms, hands = q[ARM_IN_STATE], q[HAND_IN_STATE]
+    else:
+        raise ValueError(f"an amo action has parts 'base', 'upper' and optionally 'hands', "
+                         f"or is a plain base_velocity or position action; got mode "
+                         f"{action.mode.value!r}")
+    parts = {"base": Action(mode=ControlMode.BASE_VELOCITY, base_velocity=v),
+             "upper": Action(mode=ControlMode.POSITION,
+                             joint_target=_vector(arms, len(ARM_JOINTS), "arms"))}
+    if hands is not None:
+        parts["hands"] = Action(mode=ControlMode.POSITION,
+                                joint_target=_vector(hands, len(HAND_JOINTS), "hands"))
+    return Action(parts=parts, extra=dict(action.extra))
 
 
 def to_wbc_action(action: Action, wbc: str) -> dict[str, np.ndarray]:

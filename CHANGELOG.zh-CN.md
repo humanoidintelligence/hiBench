@@ -9,6 +9,39 @@
 
 ## [未发布]
 
+## [0.0.7] - 2026-12-22
+
+### 新增
+
+- robodojo `-o cartesian=true`：两只 X5 手臂还接受 `ee_poses` 坐标系下的 `CARTESIAN` 和 `CARTESIAN_DELTA` 末端目标，
+  由 RoboDojo 的 cuRobo IK 求解，hiRobot 的 `move_to_pose` 工具因此会列出。默认关闭（关节位置，RoboDojo 公布的动作
+  空间）；这个选项属于运行的 spec。IK 无解时抛出错误，不移动手臂。
+- `hibench run --monitor-max-side N` 设置 `--monitor` 发出的相机画面最长边的像素数（hiRobot 的 `LiveMonitor`
+  默认缩到 320），读 monitor 的查看器或 agent 可以拿到原尺寸的画面。
+- locomanilab 在 `wbc=amo` 下也接受普通的 `base_velocity` 动作（手臂和手保持上一次的目标）和覆盖 43 个关节的普通
+  `position` 动作（只发手臂和手，腿和腰仍归全身控制器），也就是 `action_modes` 里列出的两种模式。两者都在
+  `action_mode_info` 里有说明。
+- locomanilab 在 `wbc=amo` 下：`action_mode_info["position"].ignored_joints` 列出 12 个腿关节和 3 个腰关节，hiUI 这样的
+  客户端可以不给它们显示单关节控制（hiRobot 0.0.19 有这个字段；旧版 hiRobot 会丢掉它）。
+- `hibench describe`：`tasks[].assets` 说任务的资源在不在本机（`true` / `false`，套件不查时为 `null`），来自新的
+  `Benchmark.task_assets(task)` 钩子。RoboDojo 查每个任务的评测布局，以及布局用到的物体、房间、材质和背景。
+  `hibench setup <suite> --check` 在 `task-assets` 一项里给出数目。
+- `hibench setup`：可选的 `mcp` 一项说套件环境里能不能 import `mcp`（agent 赛道的 MCP policy 要它）。不替你装，
+  也不影响 `ready`。
+- `hibench setup locomanilab`：新的 `amo-weights` 一步检查 AMO 控制器的权重。
+- `hibench run --monitor` 也给 locomanilab 发 `scene` / `scene_state` 事件。
+
+### 变更
+
+- 需要 hiRobot 0.0.19 或更高版本（`ActionModeInfo.ignored_joints`），不给 `--hirobot` 时 `hibench setup` 往套件环境里
+  装 hiRobot v0.0.19。
+- **不兼容** policy 不再看得到计分数据。评测器把 `reward` 报成 `None`（hiRobot 的 MCP 观测工具因此不再返回它），
+  也不再转发 `hibench.evaluator.SCORING_ATTRS` 里列出的驱动属性（例如 RoboDojo 的 `episode_score`、LocoMan 的
+  `progress`、EgoBench 的 `subtasks`）。`success` 和 `done` 不变。`Benchmark.judge` 和 `episode_metrics` 现在拿到
+  `scoring_view(evaluator)`，仍然读得到这些属性；episode 记录里仍有 `reward`。
+- **不兼容** robodojo：观测里不再有 `extra["detailed_instruction"]`。RoboDojo 的详细指令末尾是任务的评分细则。
+  成绩不变。
+
 ## [0.0.6] - 2026-12-20
 
 ### 变更
@@ -220,6 +253,7 @@
   和 `vla_eval`，每个都把自己的仿真器做成一个 extra，并有对着假仿真器的测试。目前都还没有模型基线。
 - **Policy**：内置的 `idle`，用来不接模型就检查一个套件。
 
+[0.0.7]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4

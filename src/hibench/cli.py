@@ -104,6 +104,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise SystemExit("--resume needs --episodes or --out")
     if args.first_trial < 0:
         raise SystemExit(f"--first-trial must be 0 or more, got {args.first_trial}")
+    if args.monitor_max_side is not None:
+        if not args.monitor:
+            raise SystemExit("--monitor-max-side needs --monitor")
+        if args.monitor_max_side < 1:
+            raise SystemExit(f"--monitor-max-side must be 1 or more, got {args.monitor_max_side}")
     meta = run_meta(bench, policy, task_ids=task_ids, trials=args.trials,
                     max_steps=args.max_steps, first_trial=args.first_trial, track=args.track)
     done = []
@@ -122,7 +127,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if args.monitor:
         from hibench.monitor import RunMonitor
 
-        mon = RunMonitor(args.monitor)
+        opts = {} if args.monitor_max_side is None else {"max_side": args.monitor_max_side}
+        mon = RunMonitor(args.monitor, **opts)
 
     def on_episode(task, rec) -> None:
         if log is not None:  # first, so a printed episode is always in the log
@@ -294,6 +300,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="stream live state, camera frames and episode events to this local "
                         "socket for a viewer such as hiUI (needs hirobot[live]); does not "
                         "change the run's identity")
+    p.add_argument("--monitor-max-side", type=int, default=None, metavar="N",
+                   help="with --monitor: shrink camera frames so their longest side is at "
+                        "most N pixels (default: hiRobot's LiveMonitor default)")
     p.set_defaults(func=_cmd_run)
 
     p = sub.add_parser("merge", help="merge summaries of workers that split a suite")

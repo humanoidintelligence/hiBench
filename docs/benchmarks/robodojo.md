@@ -47,6 +47,7 @@ Options (`hibench run robodojo -o key=value`):
 | `trials` | each task's `eval_nums` | Episodes per task |
 | `max_steps` | each task's `step_lim` | One step budget for every task |
 | `root` | `$ROBODOJO_ROOT` | The RoboDojo checkout |
+| `cartesian` | `false` | `true`: the arms also take `CARTESIAN` / `CARTESIAN_DELTA` end-effector targets, solved by RoboDojo's cuRobo IK (see Interface). Off is RoboDojo's published action space. The option is part of the run's spec, so such runs are never pooled with standard ones |
 
 ```bash
 ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
@@ -58,9 +59,10 @@ ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
 | | |
 |---|---|
 | Action | `POSITION`: `joint_target` holds the 12 arm joints (left `joint1-6`, then right); `gripper["left"]` / `gripper["right"]` the openings, already hiRobot's convention (`[0, 1]`, 0 closed), passed through. A missing gripper keeps its last commanded value; both start open |
+| Cartesian (`-o cartesian=true`) | `CARTESIAN`: `ee_targets["left"]` / `["right"]` is `[x, y, z, qx, qy, qz, qw]` in the frame of `ee_poses`. `CARTESIAN_DELTA`: `[dx, dy, dz, dax, day, daz]` (an axis-angle rotation applied in that frame) added to the arm's last target; targets start from the measured pose after `reset`, `hold()` and a `POSITION` action. Each named arm is solved to 6 joints by RoboDojo's cuRobo IK (`robot_manager.solve_ik`), then sent as a `POSITION` step; an arm not named keeps its last joint command. If the IK finds no solution, `send_action` raises `ValueError` naming the arm and target, and nothing is sent. hiRobot's MCP tools then list `move_to_pose` |
 | Step | One `send_action` is one RoboDojo `take_action`: joints and grippers are interpolated to the target over 10 physics steps (0.04 s), then the task's checks run |
 | Images | `cam_head`, `cam_left_wrist`, `cam_right_wrist` (480x640 RGB). Rendering is slow, so it happens only when the policy asks for an observation |
-| State | `joint_pos` the 12 arm joints, `gripper` the two openings, `ee_poses` the `link6` poses in the env frame as `[x, y, z, qx, qy, qz, qw]`, `extra["qpos"]` the 14-D `[left 6, left gripper, right 6, right gripper]`, `extra["detailed_instruction"]` RoboDojo's long task text |
+| State | `joint_pos` the 12 arm joints, `gripper` the two openings, `ee_poses` the `link6` poses in the env frame as `[x, y, z, qx, qy, qz, qw]`, `extra["qpos"]` the 14-D `[left 6, left gripper, right 6, right gripper]`. RoboDojo's `extra_info["detailed_instruction"]` is not given: it ends in the task's scoring rubric, and a policy sees no scoring data |
 | Instruction | Drawn by the env per episode; the language-grounded tasks fill in colours, categories or the target object |
 | Reset | Closes the previous scene and relaunches the simulation on the next layout, as RoboDojo's eval loop does; the settling steps are not episode steps |
 | `hold()` / `idle_step()` | Send the current arm joints and the last grippers (one `take_action`, so RoboDojo counts it too) |
@@ -70,7 +72,9 @@ ROBODOJO_ROOT=/path/to/RoboDojo OMNI_KIT_ACCEPT_EULA=YES \
 
 `hibench setup` does not build this environment. Build it by hand as below;
 then `hibench setup robodojo --check --name <env>` reports what is missing (see
-[Install a suite](README.md#install-a-suite)).
+[Install a suite](README.md#install-a-suite)). Its `task-assets` item counts the tasks whose
+eval layouts and the objects, rooms, materials and backgrounds they use are under
+`$ROBODOJO_ROOT/Assets`; `hibench describe robodojo` gives each task's `assets`.
 
 Python 3.11, Isaac Sim 5.1, CUDA 12.8 torch, RoboDojo's own Isaac Lab and cuRobo
 forks. Isaac Sim needs an RTX GPU.

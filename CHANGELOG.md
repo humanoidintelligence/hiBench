@@ -10,6 +10,47 @@ old scores of a suite incomparable bumps that benchmark's `version`.
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-22
+
+### Added
+
+- robodojo `-o cartesian=true`: the two X5 arms also take `CARTESIAN` and `CARTESIAN_DELTA`
+  end-effector targets in the frame of `ee_poses`, solved by RoboDojo's cuRobo IK, so hiRobot's
+  `move_to_pose` tool is listed. Off by default (joint position, RoboDojo's published action
+  space); the option is part of the run's spec. An IK failure raises and moves nothing.
+- `hibench run --monitor-max-side N` sets the longest side, in pixels, of the camera frames
+  `--monitor` sends (hiRobot's `LiveMonitor` shrinks them to 320 by default), so a viewer or
+  agent reading the monitor can get full-size frames.
+- locomanilab under `wbc=amo` also takes a plain `base_velocity` action (the arms and hands
+  keep their last targets) and a plain `position` action over the 43 joints (arms and hands
+  only; legs and waist stay with the whole-body controller), the two modes it lists in
+  `action_modes`. `action_mode_info` describes both.
+- locomanilab under `wbc=amo`: `action_mode_info["position"].ignored_joints` names the 12 leg
+  and 3 waist joints, so a client such as hiUI can leave them out of per-joint controls
+  (hiRobot 0.0.19 has the field; an older hiRobot drops it).
+- `hibench describe`: `tasks[].assets` says whether a task's assets are on disk (`true` /
+  `false`, `null` when the suite does not check), from the new `Benchmark.task_assets(task)`
+  hook. RoboDojo checks each task's eval layouts and the objects, rooms, materials and
+  backgrounds they use. `hibench setup <suite> --check` counts them in a `task-assets` item.
+- `hibench setup`: an optional `mcp` item says whether `mcp` imports in the suite's
+  environment (the agent track's MCP policies need it). It is not installed and does not
+  change `ready`.
+- `hibench setup locomanilab`: an `amo-weights` step checks the AMO controller's weights.
+- `hibench run --monitor` sends the `scene` / `scene_state` events for locomanilab too.
+
+### Changed
+
+- hiBench now needs hiRobot 0.0.19 or later (`ActionModeInfo.ignored_joints`), and
+  `hibench setup` installs hiRobot v0.0.19 into a suite's environment.
+- **breaking** Policies no longer see scoring data. The evaluator reports `reward` as `None`
+  (so hiRobot's MCP observation tools no longer return it) and no longer passes on the driver
+  attributes listed in `hibench.evaluator.SCORING_ATTRS` (such as RoboDojo's `episode_score`,
+  LocoMan's `progress`, EgoBench's `subtasks`). `success` and `done` are unchanged.
+  `Benchmark.judge` and `episode_metrics` now get `scoring_view(evaluator)`, which still
+  reads them, and episode records still carry `reward`.
+- **breaking** robodojo: the observation no longer has `extra["detailed_instruction"]`.
+  RoboDojo's detailed instruction ends in the task's scoring rubric. Scores are unchanged.
+
 ## [0.0.6] - 2026-12-20
 
 ### Changed
@@ -304,6 +345,7 @@ Needs hiRobot 0.0.9 or later.
   with its simulator as an extra and tests against a fake simulator. None has a model baseline yet.
 - **Policies**: the built-in `idle`, for checking a suite without a model.
 
+[0.0.7]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.7
 [0.0.6]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.6
 [0.0.5]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.5
 [0.0.4]: https://github.com/humanoidintelligence/hiBench/releases/tag/v0.0.4

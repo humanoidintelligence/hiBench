@@ -11,6 +11,7 @@ from hibench.benchmarks.locomanilab.actions import (
     HAND_JOINTS,
     STATE_JOINTS,
     WBCS,
+    compose_amo,
     from_wbc_action,
     to_wbc_action,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "WBCS",
     "LocoManiLabBenchmark",
     "LocoManiLabRobot",
+    "compose_amo",
     "from_wbc_action",
     "locomanilab_embodiment",
     "locomanilab_root",

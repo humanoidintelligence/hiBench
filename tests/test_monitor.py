@@ -127,6 +127,36 @@ def test_monitor_path_taken(tmp_path, live):
         main(_run_args(tmp_path, "w", "--monitor", str(tmp_path / "r.sock")))
 
 
+def test_monitor_max_side_reaches_the_live_monitor(tmp_path, live):
+    sock = str(tmp_path / "r.sock")
+    assert main(_run_args(tmp_path, "a", "--monitor", sock)) == 0
+    assert main(_run_args(tmp_path, "b", "--monitor", sock, "--monitor-max-side", "640")) == 0
+    default, wide = live.instances
+    assert "max_side" not in default.opts  # hiRobot's default stays in hiRobot
+    assert wide.opts == {"max_side": 640}
+
+
+@pytest.mark.parametrize("extra, match", [
+    (["--monitor-max-side", "640"], "needs --monitor"),
+    (["--monitor", "SOCK", "--monitor-max-side", "0"], "1 or more"),
+    (["--monitor", "SOCK", "--monitor-max-side", "-5"], "1 or more"),
+])
+def test_monitor_max_side_refused(tmp_path, live, extra, match):
+    extra = [str(tmp_path / "r.sock") if a == "SOCK" else a for a in extra]
+    with pytest.raises(SystemExit, match=match):
+        main(_run_args(tmp_path, "w", *extra))
+    assert not live.instances
+    assert not (tmp_path / "w.episodes.jsonl").exists()  # refused before the run started
+
+
+def test_monitor_max_side_not_an_int(tmp_path, live, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(_run_args(tmp_path, "w", "--monitor", str(tmp_path / "r.sock"),
+                       "--monitor-max-side", "big"))
+    assert exc.value.code == 2  # argparse
+    assert "--monitor-max-side" in capsys.readouterr().err
+
+
 def test_monitor_interrupted(tmp_path, live, monkeypatch, capsys):
     from hibench import cli
 

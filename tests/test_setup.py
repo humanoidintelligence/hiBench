@@ -470,6 +470,70 @@ def test_install_refuses_auto_false(tmp_path):
         ins.install([_manual_suite(tmp_path)], tmp_path / "home")
 
 
+def _fake_python(tmp_path: Path, mcp: bool) -> steps.Target:
+    """A target whose python only answers ``-c 'import mcp'`` (exit 0 when ``mcp``)."""
+    m = _manual_suite(tmp_path)
+    py = tmp_path / "env" / "bin" / "python"
+    py.parent.mkdir(parents=True)
+    py.write_text(f"#!/bin/sh\nexit {0 if mcp else 1}\n")
+    py.chmod(0o755)
+    return steps.target_for(m, tmp_path / "home", str(tmp_path / "env"))
+
+
+@pytest.mark.parametrize("mcp", [True, False])
+def test_mcp_is_an_optional_item(tmp_path, mcp):
+    t = _fake_python(tmp_path, mcp)
+    rep = rp.SuiteReport("reach", str(t.prefix), "", "check")
+    su._mcp(t, dict(os.environ), rep)
+    (item,) = rep.items
+    assert (item.kind, item.name, item.required) == ("env", "mcp", False)
+    assert item.status == ("ok" if mcp else "missing")
+    if not mcp:
+        assert "pip install 'mcp>=2.3,<3'" in item.how and "pip check" in item.how
+    assert rep.ready  # optional: a missing mcp does not make the suite not ready
+
+
+class _AssetsBench:
+    def __init__(self, have):
+        self.have = have
+
+    def tasks(self):
+        return list(range(len(self.have)))
+
+    def task_assets(self, task):
+        if os.environ.get("X_ROOT") != "/r":
+            raise AssertionError("the suite env's variables are not set")
+        return self.have[task]
+
+
+@pytest.mark.parametrize("have, status", [([True, False, False], "ok"),
+                                          ([False, False], "missing"),
+                                          ([None, None], None)])
+def test_task_assets_item(tmp_path, monkeypatch, have, status):
+    import hibench.registry as reg
+
+    monkeypatch.setattr(reg, "make_benchmark", lambda name: _AssetsBench(have))
+    monkeypatch.delenv("X_ROOT", raising=False)
+    m = _manual_suite(tmp_path)
+    rep = rp.SuiteReport("reach", "", "", "check")
+    su._task_assets(m, {**os.environ, "X_ROOT": "/r"}, rep)
+    assert "X_ROOT" not in os.environ  # restored
+    if status is None:
+        assert rep.items == []
+        return
+    (item,) = rep.items
+    assert (item.kind, item.name, item.status) == ("data", "task-assets", status)
+    assert f"{sum(have)}/{len(have)} tasks" in item.reason
+    assert rep.ready is (status == "ok")
+
+
+def test_locomanilab_checks_the_amo_weights():
+    m = {m.suite: m for m in mf.all_manifests()}["locomanilab"]
+    (amo,) = [s for s in m.manual if s.name == "amo-weights"]
+    assert "checkpoints/amo/amo_jit.pt" in amo.check
+    assert "download_g1_checkpoints.py --family amo" in amo.instructions
+
+
 # --------------------------------------------------------------------------- hiRobot
 
 

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from hibench.benchmark import Benchmark
-from hibench.evaluator import EpisodeOver, Evaluator
+from hibench.evaluator import EpisodeOver, Evaluator, scoring_view
 from hibench.policy import Policy
 from hibench.types import (
     SCHEMA_VERSION,
@@ -344,8 +344,9 @@ def _run_task(
                 logger.exception("task %d trial %d: policy raised", task.task_id, trial)
                 error = f"{type(exc).__name__}: {exc}"
             ended = "error" if error else evaluator.finish()
-            success = False if error else benchmark.judge(evaluator, task, ended)
-            metrics = {} if error else _episode_metrics(benchmark, evaluator, task, ended,
+            judged = scoring_view(evaluator)  # the policy's view hides scoring data
+            success = False if error else benchmark.judge(judged, task, ended)
+            metrics = {} if error else _episode_metrics(benchmark, judged, task, ended,
                                                         declared)
             record = EpisodeRecord(
                 task_id=task.task_id,
@@ -353,7 +354,7 @@ def _run_task(
                 seed=episode.seed,
                 steps=evaluator.steps,
                 success=success,
-                reward=float(evaluator.reward or 0.0),
+                reward=float(judged.reward or 0.0),
                 wall_s=round(evaluator.wall_s, 3),
                 sim_s=_sim_s(evaluator),
                 action_modes=list(evaluator.action_modes_used),
@@ -417,7 +418,7 @@ def _sim_s(evaluator: Evaluator) -> float | None:
     return round(evaluator.now() - evaluator.reset_now, 6)
 
 
-def _episode_metrics(benchmark: Benchmark, evaluator: Evaluator, task: Task, ended: str,
+def _episode_metrics(benchmark: Benchmark, evaluator: Any, task: Task, ended: str,
                      declared: dict[str, bool]) -> dict[str, float]:
     values = benchmark.episode_metrics(evaluator, task, ended)
     unknown = sorted(set(values) - set(declared))

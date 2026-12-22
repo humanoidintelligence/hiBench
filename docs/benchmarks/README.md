@@ -77,6 +77,12 @@ LocoManiLab's own checkout) it only checks:
 build the environment from the suite's page, then
 `hibench setup <suite> --check --name <env>` reports what is missing.
 
+The report's optional `mcp` item says whether `mcp` imports in the suite's environment.
+Only the agent track's MCP policies (hiUI, hiAgent) need it, so a missing `mcp` does not
+make the suite not ready, and `setup` does not install it: in an environment with exact
+pins (Isaac Sim's) it moves them. The item gives the `pip install` line; run `pip check`
+after it.
+
 Before it installs anything, `setup` lists the commands and asks. With `--yes`
 (`-y`) it does not ask. When stdin is not a terminal (a script, CI) and `--yes`
 is not given, it only checks, as `--check` does.

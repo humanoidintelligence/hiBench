@@ -62,6 +62,7 @@ from typing import Any
 import numpy as np
 from hirobot import (
     Action,
+    ActionModeInfo,
     Camera,
     ControlMode,
     Embodiment,
@@ -72,10 +73,17 @@ from hirobot import (
     register_body,
 )
 
+from hibench.benchmarks._scene import absolute_files, scene_qpos
 from hibench.benchmarks.locomanilab.actions import (
+    AMO_VELOCITY_MAX,
+    ARM_IN_STATE,
     HAND_JOINTS,
+    LEFT_LEG,
+    RIGHT_LEG,
     STATE_JOINTS,
+    WAIST,
     WBCS,
+    compose_amo,
     to_wbc_action,
 )
 
@@ -146,7 +154,31 @@ def locomanilab_embodiment(wbc: str = "sonic") -> Embodiment:
         floating_base=True,
         joints=[Joint(name=n) for n in STATE_JOINTS],
         cameras=[Camera(name="ego_view", width=EGO_W, height=EGO_H)],
+        action_mode_info=_AMO_MODE_INFO if wbc == "amo" else {},
     )
+
+
+#: What amo's two plain modes mean (see :func:`~.actions.compose_amo`); shown to agents.
+_AMO_MODE_INFO = {
+    ControlMode.BASE_VELOCITY.value: ActionModeInfo(
+        units="[vx, vy, wz]: m/s, m/s, rad/s",
+        frame="torso: x forward, y left, wz yaw rate about +z (up)",
+        notes=(f"The recorded commands stay within |vx| <= {AMO_VELOCITY_MAX[0]}, "
+               f"|vy| <= {AMO_VELOCITY_MAX[1]}, |wz| <= {AMO_VELOCITY_MAX[2]}; larger "
+               "values are passed on unclipped. The arms keep their last commanded "
+               "targets (before any, where they were at reset) and the hands keep "
+               "theirs; 14 hand targets may be named in joint_names. Send [0, 0, 0] "
+               "to stop: the command holds until the next one."),
+    ),
+    ControlMode.POSITION.value: ActionModeInfo(
+        units="rad",
+        notes=("joint_target over all 43 joints, but only the 14 arm and 14 hand joints "
+               "are commanded. The 15 leg and waist joints belong to the whole-body "
+               "controller and their values are ignored. Base velocity is 0 for "
+               "this step."),
+        ignored_joints=tuple(LEFT_LEG + RIGHT_LEG + WAIST),
+    ),
+}
 
 
 def locomanilab_root(root: str | None = None) -> Path:
@@ -225,6 +257,9 @@ class LocoManiLabRobot(Robot):
         self._zero_ac: Any = None
         self._obs: Any = None  # the latest robosuite obs dict
         self._ticks = 0
+        # amo: the last commanded arm / hand targets a plain action keeps (see compose_amo)
+        self._amo_arms: np.ndarray | None = None
+        self._amo_hands: np.ndarray | None = None
         self.reward = 0.0
         self.success = False
         self.done = False
@@ -270,6 +305,7 @@ class LocoManiLabRobot(Robot):
         self._obs = obs
         self._composite = self._env.robots[0].composite_controller  # rebuilt by reset
         self._ticks = 0
+        self._amo_arms = self._amo_hands = None
         self.reward, self.success, self.done = 0.0, False, False
         self.sim_fault = None
 
@@ -315,8 +351,36 @@ class LocoManiLabRobot(Robot):
     def _send_action(self, action: Action) -> None:
         if self._obs is None:
             raise RuntimeError("LocoManiLabRobot.reset() must be called before send_action().")
-        self._composite.set_vla_action(to_wbc_action(action, self.wbc))
+        if self.wbc == "amo":
+            cmd = to_wbc_action(self._amo_parts(action), "amo")
+            # What the next plain action keeps (see compose_amo).
+            self._amo_arms = np.concatenate([cmd["left_arm"], cmd["right_arm"]])
+            if "left_hand_joints" in cmd:
+                self._amo_hands = np.concatenate([cmd["left_hand_joints"],
+                                                  cmd["right_hand_joints"]])
+        else:
+            cmd = to_wbc_action(action, self.wbc)
+        self._composite.set_vla_action(cmd)
         self._step()
+
+    def _amo_parts(self, action: Action) -> Action:
+        if self._amo_arms is None:  # before any command: hold the arms where they are
+            q = self._client.canonical_joint_pos(self._composite, self._obs)
+            self._amo_arms = np.asarray(q, dtype=np.float32).reshape(-1)[ARM_IN_STATE]
+        return compose_amo(action, self._amo_arms, self._amo_hands)
+
+    # Private: for a viewer (``--monitor``) only; the evaluator never forwards them.
+
+    def _scene_mjcf(self) -> str | None:
+        # robosuite's task model, not sim.model.get_xml(): that is MuJoCo's process-wide
+        # "last XML", and g1_backend compiles its own reference G1 (no scene) after the env.
+        model = getattr(self._base, "model", None)
+        if model is None or not hasattr(model, "get_xml"):
+            return None
+        return absolute_files(model.get_xml())
+
+    def _scene_qpos(self) -> list[float] | None:
+        return scene_qpos(self._env) if self._env is not None else None
 
     def _idle_step(self) -> None:
         """One env step under the held command (after :meth:`hold`: the WBC's standing)."""

@@ -645,11 +645,81 @@ def test_evaluator_forwards_robot_api():
     from hirobot import testing
     body = RichReach([0.0, 0.0, 0.0], "")
     ref = armed(body)
-    # success is latched and done is the episode's: the only two it changes.
-    testing.assert_forwards(ref, body, changes=["success", "done"])
+    # success is latched, done is the episode's and reward is hidden: the three it changes.
+    testing.assert_forwards(ref, body, changes=["success", "done", "reward"])
     ref.reset()
-    testing.assert_forwards(ref, body, changes=["success", "done"])
+    testing.assert_forwards(ref, body, changes=["success", "done", "reward"])
     assert ref.now() == 12.5
+
+
+class ScoredReach(ReachRobot):
+    """A reach body that also reports scoring data, as benchmark drivers do."""
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.progress = 0.0
+        self.instruction = "reach the goal"
+
+    def _judge(self):
+        super()._judge()
+        self.progress = 0.5
+
+    def episode_score(self):
+        return 42.0
+
+
+def test_evaluator_hides_scoring_data_from_the_policy():
+    from hibench.evaluator import SCORING_ATTRS
+    body = ScoredReach([0.0, 0.0, 0.0], "")
+    ref = armed(body)
+    ref.reset()
+    ref.send_action(Action(mode=ControlMode.POSITION, joint_target=np.ones(3)))
+    assert body.reward is not None and body.progress == 0.5
+    # How hiRobot's MCP tools read it: getattr with a default, and hasattr.
+    assert ref.reward is None and getattr(ref, "reward", None) is None
+    for name in ("progress", "episode_score"):
+        assert name in SCORING_ATTRS
+        assert not hasattr(ref, name)
+        assert getattr(ref, name, None) is None
+    # The Robot contract and driver extras that are not scoring data still pass.
+    assert ref.success is not None and ref.done is not None
+    assert ref.instruction == "reach the goal"
+
+
+def test_judge_and_metrics_still_read_scoring_data():
+    seen = {}
+
+    class Scored(Benchmark):
+        def tasks(self):
+            return [Task(0, "t", trials=1, max_steps=2)]
+
+        def make_robot(self, task):
+            return ScoredReach([0.0, 0.0, 0.0], "", tolerance=0.0)
+
+        def metrics(self):
+            return {"score": True, "progress": True}
+
+        def judge(self, robot, task, ended):
+            seen["judge_reward"] = robot.reward
+            return robot.progress > 0
+
+        def episode_metrics(self, robot, task, ended):
+            return {"score": robot.episode_score(), "progress": robot.progress}
+
+    class Peek(Policy):
+        def rollout(self, robot, episode):
+            robot.connect()
+            robot.reset()
+            robot.send_action(Action(mode=ControlMode.POSITION, joint_target=np.ones(3)))
+            seen["policy"] = (robot.reward, hasattr(robot, "progress"),
+                              hasattr(robot, "episode_score"))
+            robot.disconnect()
+
+    result = run_benchmark(Scored(), Peek())
+    ep = result.episodes[0]
+    assert seen["policy"] == (None, False, False)
+    assert seen["judge_reward"] is not None and ep.reward == seen["judge_reward"]
+    assert ep.success and ep.metrics == {"score": 42.0, "progress": 0.5}
 
 
 def test_evaluator_idle_step_counts_against_budget():

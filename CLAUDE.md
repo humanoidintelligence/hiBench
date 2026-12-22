@@ -77,7 +77,8 @@ For development, install hiRobot editable from a sibling checkout first
   skill runs (`hold` and skill stops still allowed). For an owned env, connect is once per
   task and the policy's `disconnect` is deferred until the task's last episode (so it runs
   on the policy's thread); a policy-owned robot's connect / disconnect pass straight
-  through.
+  through. `reward` reads `None` and `SCORING_ATTRS` names raise `AttributeError`;
+  `judge` / `episode_metrics` get `scoring_view(evaluator)`, which reads them from inner.
 - **`policy.py`** — `Policy`: the whole system that decides what the robot does in an
   episode. `act(obs, episode) -> Action` (override it or pass `Policy(act=fn)`);
   `rollout(robot, episode) -> SelfReport | None`, by default an unpaced loop (connect,
@@ -145,9 +146,10 @@ For development, install hiRobot editable from a sibling checkout first
 
 - **The verdict is the evaluator's.** Scores come from `Evaluator` / `Benchmark.judge`, never
   from what the policy reports; `SelfReport` is recorded only.
-- **Policies see a plain `hirobot.Robot`.** No benchmark API on the policy path; a policy
+- **Policies see a plain `hirobot.Robot`, and no scoring data.** No benchmark API on the policy path; a policy
   that runs a real robot runs a benchmark unchanged. If a suite needs something the
-  `Robot` contract lacks, fix it in hiRobot.
+  `Robot` contract lacks, fix it in hiRobot. Rewards, scores, progress, subgoal flags and
+  rubrics stay out of observations and are hidden by the evaluator (`SCORING_ATTRS`).
 - **Driver calls stay on the policy's thread.** The runner never connects, resets or steps
   the env itself (robosuite binds its GL context to the creating thread).
 - **Dependency direction is one-way.** hiBench → hiRobot only. Never import hiAgent,

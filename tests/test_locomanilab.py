@@ -14,10 +14,13 @@ from hibench.benchmarks.locomanilab import (
     STATE_JOINTS,
     LocoManiLabBenchmark,
     LocoManiLabRobot,
+    compose_amo,
     from_wbc_action,
+    locomanilab_embodiment,
     to_wbc_action,
 )
 from hibench.benchmarks.locomanilab import driver as driver_mod
+from hibench.benchmarks.locomanilab.actions import ARM_IN_STATE, HAND_IN_STATE
 from hibench.benchmarks.locomanilab.tasks import TASKS
 
 # --------------------------------------------------------------------- actions
@@ -296,6 +299,31 @@ class Holder(Policy):
                                  latent=np.zeros(64, np.float32)))
 
 
+def test_policy_sees_no_reward_or_scoring_extra(monkeypatch):
+    env = FakeEnv(success_at=1)
+    client = FakeClient(env)
+    monkeypatch.setattr(driver_mod, "locomanilab_root", lambda root=None: "/fake")
+    monkeypatch.setattr(driver_mod, "load_client", lambda root: client)
+    monkeypatch.setattr(driver_mod, "_policy_config", lambda root, w: None)
+    seen = {}
+
+    class Peek(Policy):
+        def rollout(self, robot, episode):
+            robot.connect()
+            robot.reset()
+            obs = robot.get_observation()
+            robot.send_action(Action(mode=ControlMode.MOTION_LATENT,
+                                     latent=np.zeros(64, np.float32)))
+            seen.update(reward=getattr(robot, "reward", None), extra=set(obs.extra))
+            robot.disconnect()
+
+    ep = run_benchmark(LocoManiLabBenchmark(trials=1, max_steps=5), Peek(),
+                       task_ids=[0]).episodes[0]
+    assert ep.success and ep.reward == 1.0  # the driver's reward reaches the record
+    assert seen["reward"] is None  # but not the policy
+    assert seen["extra"] <= {"state", "torso_rpy", "torso_height"}
+
+
 def test_run_benchmark_drives_the_driver_through_the_evaluator(monkeypatch):
     env = FakeEnv(success_at=3)
     client = FakeClient(env)
@@ -307,3 +335,145 @@ def test_run_benchmark_drives_the_driver_through_the_evaluator(monkeypatch):
     ep = result.episodes[0]
     assert ep.success and ep.steps == 3
     assert ep.metrics["genuine"] == 0.0  # 3 steps < the task's genuine_min_steps (71)
+
+
+# ------------------------------------------------- amo plain actions, scene hooks
+
+def _amo_robot(monkeypatch):
+    r, env, client = _robot(monkeypatch, wbc="amo")
+    r.connect()
+    r.reset(seed=0)
+    return r, env, client
+
+
+def _arms_hands(cmd):
+    arms = np.concatenate([cmd["left_arm"], cmd["right_arm"]])
+    hands = (np.concatenate([cmd["left_hand_joints"], cmd["right_hand_joints"]])
+             if "left_hand_joints" in cmd else None)
+    return arms, hands
+
+
+def _q43(arms=0.0, hands=0.0, legs=0.0):
+    q = np.full(43, legs, np.float32)
+    q[ARM_IN_STATE] = arms
+    q[HAND_IN_STATE] = hands
+    return q
+
+
+def test_amo_plain_base_velocity_holds_the_measured_arms_before_any_command(monkeypatch):
+    r, env, _client = _robot(monkeypatch, wbc="amo")
+    measured = np.arange(43, dtype=np.float32)
+    env._obs = lambda: {**FakeEnv._obs(env), "robot0_joint_pos": measured}
+    r.connect()
+    r.reset(seed=0)
+    r.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.3, 0.0, 0.1], np.float32)))
+    cmd = env._composite.last
+    assert np.allclose(cmd["torso_vx"], [0.3]) and np.allclose(cmd["torso_vyaw"], [0.1])
+    arms, hands = _arms_hands(cmd)
+    assert np.allclose(arms, measured[ARM_IN_STATE]) and hands is None
+
+
+def test_amo_plain_base_velocity_keeps_the_last_upper_and_hands(monkeypatch):
+    r, env, _client = _amo_robot(monkeypatch)
+    arms, hands = np.full(14, 0.2, np.float32), np.full(14, 0.4, np.float32)
+    r.send_action(Action(parts={
+        "base": Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.0, 0.0, 0.0], np.float32)),
+        "upper": Action(mode=ControlMode.POSITION, joint_target=arms),
+        "hands": Action(mode=ControlMode.POSITION, joint_target=hands)}))
+    r.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.0, 0.5, 0.0], np.float32)))
+    cmd = env._composite.last
+    assert np.allclose(cmd["torso_vy"], [0.5])
+    got_arms, got_hands = _arms_hands(cmd)
+    assert np.allclose(got_arms, arms) and np.allclose(got_hands, hands)
+    # hand targets named beside a base velocity replace the remembered ones
+    r.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.0, 0.0, 0.0], np.float32),
+                         joint_names=list(HAND_JOINTS), joint_target=np.ones(14)))
+    assert np.allclose(_arms_hands(env._composite.last)[1], 1.0)
+
+
+def test_amo_plain_position_sends_arms_and_hands_and_ignores_legs(monkeypatch):
+    r, env, _client = _amo_robot(monkeypatch)
+    r.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.3, 0.0, 0.0], np.float32)))
+    r.send_action(Action(mode=ControlMode.POSITION, joint_target=_q43(0.1, 0.7, legs=9.0)))
+    cmd = env._composite.last
+    assert np.allclose([cmd["torso_vx"], cmd["torso_vy"], cmd["torso_vyaw"]], 0.0)
+    arms, hands = _arms_hands(cmd)
+    assert np.allclose(arms, 0.1) and np.allclose(hands, 0.7)
+    assert not any(np.any(np.asarray(v) == 9.0) for v in cmd.values())
+    # the next plain base velocity keeps those targets
+    r.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.1, 0.0, 0.0], np.float32)))
+    arms, hands = _arms_hands(env._composite.last)
+    assert np.allclose(arms, 0.1) and np.allclose(hands, 0.7)
+
+
+def test_amo_plain_position_by_name_as_hirobot_converts_it(monkeypatch):
+    from hirobot.mcp.convert import action_from_json
+
+    r, env, _client = _amo_robot(monkeypatch)
+    q = _q43(0.25, 0.5)
+    a = action_from_json({"mode": "position",
+                          "joint_target": {n: float(v) for n, v in zip(STATE_JOINTS, q)}},
+                         STATE_JOINTS)
+    r.send_action(a)
+    arms, hands = _arms_hands(env._composite.last)
+    assert np.allclose(arms, 0.25) and np.allclose(hands, 0.5)
+
+
+def test_amo_refuses_other_plain_actions_and_keeps_the_parts_form(monkeypatch):
+    r, _env, _client = _amo_robot(monkeypatch)
+    with pytest.raises(ValueError):
+        r.send_action(Action(mode=ControlMode.POSITION, joint_target=np.zeros(14)))
+    with pytest.raises(ValueError):
+        r.send_action(Action(mode=ControlMode.MOTION_LATENT, latent=np.zeros(64)))
+    with pytest.raises(ValueError):
+        r.send_action(Action(parts={
+            "base": Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.0, 0.0, 0.0], np.float32))}))
+    parts = Action(parts={
+        "base": Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.1, 0.2, 0.3], np.float32)),
+        "upper": Action(mode=ControlMode.POSITION, joint_target=np.arange(14.0))})
+    assert compose_amo(parts, np.zeros(14)) is parts
+
+
+def test_amo_reset_forgets_the_remembered_targets(monkeypatch):
+    r, env, _client = _amo_robot(monkeypatch)
+    r.send_action(Action(mode=ControlMode.POSITION, joint_target=_q43(0.1, 0.7)))
+    r.reset(seed=1)
+    r.send_action(Action(mode=ControlMode.BASE_VELOCITY, base_velocity=np.array([0.0, 0.0, 0.0], np.float32)))
+    arms, hands = _arms_hands(env._composite.last)
+    assert np.allclose(arms, 0.0) and hands is None  # the measured (fake: zero) arms, no hands
+
+
+def test_amo_embodiment_explains_its_two_plain_modes():
+    info = locomanilab_embodiment("amo").action_mode_info
+    assert set(info) == {"base_velocity", "position"}
+    assert "m/s" in info["base_velocity"].units and "torso" in info["base_velocity"].frame
+    assert "ignored" in info["position"].notes
+    assert locomanilab_embodiment("sonic").action_mode_info == {}
+    assert locomanilab_embodiment("heft").action_mode_info == {}
+
+
+def test_amo_position_lists_the_leg_and_waist_joints_as_ignored():
+    from hirobot import ActionModeInfo
+
+    if "ignored_joints" not in ActionModeInfo.model_fields:
+        pytest.skip("needs hirobot>=0.0.19")
+    from hibench.benchmarks.locomanilab.actions import LEFT_LEG, RIGHT_LEG, WAIST
+
+    info = locomanilab_embodiment("amo").action_mode_info
+    assert list(info["position"].ignored_joints) == LEFT_LEG + RIGHT_LEG + WAIST
+    assert len(info["position"].ignored_joints) == 15
+    assert not info["base_velocity"].ignored_joints
+
+
+def test_scene_hooks_read_the_env_sim_and_are_none_before_connect(monkeypatch):
+    r, env, _client = _robot(monkeypatch)
+    assert r._scene_mjcf() is None and r._scene_qpos() is None
+    xml = '<mujoco><mesh file="a.stl"/></mujoco>'
+    # the task model's XML, not MuJoCo's last-compiled one (g1_backend compiles another)
+    env.model = type("M", (), {"get_xml": lambda self: xml})()
+    env.sim.model = type("M", (), {"get_xml": lambda self: "<mujoco model='g1_ref'/>"})()
+    env.sim.data.qpos = np.array([0.0, 1.5])
+    r.connect()
+    xml = r._scene_mjcf()
+    assert xml.startswith("<mujoco>") and 'file="/' in xml  # made absolute
+    assert r._scene_qpos() == [0.0, 1.5]

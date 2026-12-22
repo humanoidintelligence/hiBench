@@ -14,6 +14,12 @@ name = "locomanilab-root"
 check = "test -f \"$LOCOMANILAB_ROOT/src/locomanilab/runtime/sim_client.py\" && test -f \"$LOCOMANILAB_ROOT/external/g1_backend/checkpoints/sonic/v1_1/g1/policy.yaml\""
 instructions = "export LOCOMANILAB_ROOT=<the LocoManiLab checkout, with the SONIC v1_1 weights in external/g1_backend/checkpoints>; see docs/benchmarks/locomanilab.md#environment"
 
+# The AMO controller (-o wbc=amo); its weights come from upstream's own downloader.
+[[manual]]
+name = "amo-weights"
+check = "test -f \"$LOCOMANILAB_ROOT/external/g1_backend/checkpoints/amo/amo_jit.pt\" && test -f \"$LOCOMANILAB_ROOT/external/g1_backend/checkpoints/amo/adapter_jit.pt\" && test -f \"$LOCOMANILAB_ROOT/external/g1_backend/checkpoints/amo/adapter_norm_stats.pt\""
+instructions = "cd $LOCOMANILAB_ROOT && python external/humanoid_benchmark/robocasa/scripts/download_g1_checkpoints.py --family amo --dest external/g1_backend/checkpoints -y (18.6 MiB, for -o wbc=amo)"
+
 [system]
 gl = "egl"
 disk_gb = 10

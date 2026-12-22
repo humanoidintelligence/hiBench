@@ -22,7 +22,11 @@ hiBench sits outside the robot system it evaluates. A `Benchmark` builds one
 simulated hiRobot driver per task. `run_benchmark` wraps it in an `Evaluator`
 and hands that to the `Policy`, which drives it as a plain `Robot`. The verdict
 comes from the evaluator and the benchmark's `judge` and goes into a
-`SuiteResult`, the episode log and the JSON summary. hiBench never imports
+`SuiteResult`, the episode log and the JSON summary. Policies see a plain
+`hirobot.Robot`, and no scoring data: the evaluator reports `reward` as `None`
+and hides the driver's scores, progress and subgoal flags, and drivers keep
+scoring rubrics out of `Observation.extra`. The judge reads the hidden data
+through `scoring_view`. hiBench never imports
 hiWBC, hiVLA or hiAgent, and a test checks that `import hibench` loads no model
 client. A policy that wraps one of them lives in its own module and imports it
 only when it runs.
@@ -31,7 +35,7 @@ only when it runs.
 | --- | --- |
 | `Task` | One task of a suite: id, name, instruction, step and time budgets, trials, report tags. |
 | `Benchmark` | The protocol: `tasks()`, `make_robot(task)`, `episode_seed`, `max_steps`, `max_wall_s`, `judge`, the metrics it declares and measures (`metrics()`, `episode_metrics`), and its `version`. `provides_robot = False` for real-robot suites. [Details](api.md#benchmark). |
-| `Evaluator` | The robot handed to the policy, a `hirobot.Layer` over the environment driver. Forces the seed, refuses a second reset mid-episode, counts actions and idle steps, latches success, reports `done` and refuses commands with `EpisodeOver` once the episode ends. [Details](api.md#evaluator). |
+| `Evaluator` | The robot handed to the policy, a `hirobot.Layer` over the environment driver. Forces the seed, refuses a second reset mid-episode, counts actions and idle steps, latches success, reports `done` and refuses commands with `EpisodeOver` once the episode ends. Hides scoring data (`reward`, the names in `SCORING_ATTRS`). [Details](api.md#evaluator). |
 | `Policy` | The system under evaluation: `rollout(robot, episode)` runs one episode and may return a `SelfReport`, which is recorded and never scored. `robot()` supplies its own robot for real-robot suites. [Details](api.md#policy). |
 | `run_benchmark` | Runs the selected tasks and trials and returns a `SuiteResult`: per task one evaluator, per trial `begin`, `rollout`, `finish`, `judge`. Resumes from an episode log; with `continue_on_error` scores a policy that raised as `ended = "error"`. [Details](api.md#run_benchmark). |
 | `SuiteResult` | Per-task and per-episode results; micro and macro averages with 95% intervals per suite and per tag group, `None` when part of it did not run; and a `meta` that identifies the run. `merge` combines workers that split one run. [Details](api.md#results). |

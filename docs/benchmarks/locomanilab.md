@@ -56,8 +56,9 @@ missing, extra or misshapen field raises `ValueError`.
 | `sonic` (default) | `MOTION_LATENT`: `latent` = SONIC's 64-D motion token, decoded by the SONIC decoder (the encoder is skipped). Tokens past `|1.25|` are outside the training range |
 | `heft` | `MOTION_CLIP` with a one-frame joint-space `MotionClip`: `joint_names` = the 29 body joints, `joint_pos` `(1, 29)` rad, `root_pos` `(1, 3)` m, `root_quat` `(1, 4)` `[x, y, z, w]`, the reference root in the episode's own frame (first frame is the origin, yaw 0) |
 | `amo` | `parts["base"]` `BASE_VELOCITY` = `[vx, vy, wz]` (torso frame, m/s and rad/s); `parts["upper"]` `POSITION` = 14 arm targets (rad); optional `extra` `target_yaw` (rad, relative to the start heading), `rpy` (3, torso command) and `height` (m), each falling back to the controller default |
+| `amo`, plain | For a client that knows no parts (both modes are in `action_modes`, with `action_mode_info` notes). A plain `BASE_VELOCITY` action: the arms keep their last commanded targets (before any, where they were at reset), the hands keep theirs. A plain `POSITION` action over the 43 `joint_pos` joints: the 14 arm and 14 hand values are sent with base velocity 0; the 15 leg and waist values are ignored (the WBC owns them). Recorded commands stay within `|vx| <= 0.6`, `|vy| <= 0.5`, `|wz| <= 0.5`; larger ones pass unclipped |
 | Fingers | 14 position targets (rad), left 7 then right 7 in Dex3 order, named in `Action.joint_names` (`direct_joints`); under `amo` they go in `parts["hands"]`. An action without them keeps the hands open, as upstream |
-| Helpers | `to_wbc_action` turns an Action into the command dict, `from_wbc_action` goes back |
+| Helpers | `to_wbc_action` turns an Action into the command dict, `from_wbc_action` goes back; `compose_amo` builds the parts form of a plain amo action |
 | Hold | `hold()` clears the command (`set_vla_action(None)`), handing the robot back to the WBC's own standing behaviour; `idle_step` steps once under the held command |
 | `joint_pos` | The 43-DoF canonical state (`observation.state`): legs, waist, left arm, left fingers, right arm, right fingers. `joint_vel` is not given |
 | `base_position`, `base_orientation` | `robot0_base_pos`; `robot0_base_quat` (robosuite xyzw == hiRobot order) |
@@ -122,8 +123,9 @@ python scripts/hf/download.py assets \
 Render headless with `MUJOCO_GL=egl`.
 
 `hibench setup locomanilab --check --name <env>` checks this environment: the imports, and
-that `$LOCOMANILAB_ROOT` points at the checkout with the SONIC `v1_1` weights. It does not
-build anything.
+that `$LOCOMANILAB_ROOT` points at the checkout with the SONIC `v1_1` weights and the AMO
+weights (`amo-weights`, for `-o wbc=amo`; fetched with `download_g1_checkpoints.py --family amo`,
+18.6 MiB). It does not build anything.
 
 ## Smoke run
 

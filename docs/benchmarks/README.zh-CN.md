@@ -66,6 +66,10 @@ hibench run libero --policy idle --tasks 0 --trials 1 -o max_steps=20
 （要 Isaac Sim、编译 CuRobo、从源码编 habitat-sim，或者 LocoManiLab 自己的源码）只做检查：先按套件页面建好环境，
 再用 `hibench setup <suite> --check --name <env>` 看还缺什么。
 
+报告里可选的 `mcp` 一项说套件环境里能不能 import `mcp`。只有 agent 赛道的 MCP policy（hiUI、hiAgent）要它，所以缺
+`mcp` 不会让套件变成没就绪，`setup` 也不替你装：在钉死了版本的环境里（Isaac Sim 的）装它会挪动那些版本。这一项给出
+`pip install` 命令；装完跑一下 `pip check`。
+
 安装之前，`setup` 先列出要执行的命令，问你要不要执行；加 `--yes`（`-y`）就不问。stdin 不是终端（脚本、CI）
 又没加 `--yes` 时，只检查，和 `--check` 一样。
 

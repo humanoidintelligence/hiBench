@@ -125,6 +125,7 @@ token、延迟或成本。记录在该 episode 的 `self_success` / `self_summar
 | `report_groups` | 类属性 | `()` | 汇总时用来给任务分组的 `Task.tags` 键，例如 `("suite",)` |
 | `provides_robot` | 类属性 | `True` | 真机套件设为 `False`：由 policy 带来机器人（`Policy.robot()`） |
 | `stop_on_success` | 类属性 | `True` | 环境报告成功的那一步就结束 episode |
+| `task_assets(task) -> bool \| None` | 方法 | `None` | 这个任务的资源在不在本机，只查文件、不 import 仿真器；`describe` 把它报成 `tasks[].assets`。`None`：套件不说 |
 | `task(task_id) -> Task` | 方法 | | 查找一个任务；不存在时抛出 `KeyError` |
 
 ### 套件构建的驱动
@@ -138,8 +139,9 @@ token、延迟或成本。记录在该 episode 的 `self_success` / `self_summar
 | `_send_action(action)` | 推进仿真一步；更新 `success`、`done`、`reward` |
 | `_idle_step()` | 在上一条命令下度过一个控制周期（hiRobot SPI；默认什么也不做） |
 | `now()` | 仿真时间；评测器据此得到 `sim_s` |
-| `success`, `done`, `reward` | 每一步之后环境自己给出的结果 |
+| `success`, `done`, `reward` | 每一步之后环境自己给出的结果（policy 经评测器看得到 `success` 和 `done`，看不到 `reward`） |
 | `hold()` | 以适合该机器人的方式让它保持静止 |
+| `get_observation()` | 参考评测代码给 policy 的内容，去掉计分数据（评分细则、得分、子目标标志） |
 
 在 `make_robot` 或驱动的 `connect` 里导入仿真器 SDK，这样列出基准时不需要仿真器。
 `hibench.benchmarks.reach.ReachRobot`（加上 `ReachBenchmark`）用约 100 行实现了一个完整的套件。
@@ -150,8 +152,14 @@ token、延迟或成本。记录在该 episode 的 `self_success` / `self_summar
 policy 的机器人。它是 `inner`（场景，或 policy 自己的机器人）之上的一个 `hirobot.Layer`，所以它本身就是一个
 `Robot`：policy 驱动它时不用任何基准 API。它没有覆盖的一切都原样转发：声明（`embodiment`、`action_modes`、
 `motion_spaces`、`direct_joints`……）、相机、麦克风和扬声器、`now()`、`get_observation()`、`get_status()`、
-`hold()`、`reward`、技能列表，以及 `estop()`（它会先停下 `inner`）。驱动额外添加的属性（例如 `instruction`）
+`hold()`、技能列表，以及 `estop()`（它会先停下 `inner`）。驱动额外添加的属性（例如 `instruction`）
 从 `inner` 读取。命令经由 `inner` 自己的 `send_action` 下发，所以它的安全门仍会检查这些命令。
+
+policy 看到的是普通的 `hirobot.Robot`，看不到任何计分数据。`reward` 读出来是 `None`；`hibench.evaluator.SCORING_ATTRS`
+里列出的驱动属性（部分得分、进度、子目标标志、判定用的目标……）会抛 `AttributeError`，所以 `getattr(robot, name, None)`
+和 `hasattr` 都找不到。`success` 和 `done` 保留，它们是 `Robot` 契约的一部分。`judge` 和 `episode_metrics` 拿到的是
+`scoring_view(evaluator)`：读起来和评测器一样，另外从 `inner` 读出被藏起的属性。驱动新加计分属性时，把名字加进
+`SCORING_ATTRS`，也不要把计分数据放进 `Observation.extra`。
 
 它改变的行为：
 
@@ -463,6 +471,7 @@ hibench status [SUITE ...]                     # 装了什么
 | `--episodes P.jsonl` | episode 日志；配合 `--out X.json` 时默认为 `X.episodes.jsonl` |
 | `--resume` | 继续同一次运行的 episode 日志，跳过已记录的 episode。不加此选项时，已存在的非空日志会报错：不追加也不覆盖任何内容 |
 | `--monitor PATH.sock` | 把运行实时推到一个本地 AF_UNIX socket，供 hiUI 这类查看器使用。需要 `pip install 'hirobot[live]'`。默认关闭，不进 `spec` 和 `meta`：加不加它是同一次运行（续跑和合并不受影响）。见[实时 monitor](#实时-monitor) |
+| `--monitor-max-side N` | 配合 `--monitor`：把相机画面缩到最长边不超过 `N` 像素（即 hiRobot `LiveMonitor` 的 `max_side`；不给时用它的默认值 320）。给相机本身的尺寸就是不缩，例如 RoboDojo 640x480 的相机给 640。和 `--monitor` 一样不改变这次运行的身份 |
 
 `run` 每个 episode 打印一行，然后打印每个任务的成功率及其 95% 区间、每个报告分组，以及套件的微平均和宏平均（或
 `partial (k/n tasks complete)`）。`merge --wall-s` 记录整个运行的墙钟时间和每小时 episode 数。
@@ -507,6 +516,9 @@ hibench status [SUITE ...]                     # 装了什么
 - 没有 `install.toml` 的套件 `ready.ok` 为 `null`（hiBench 查不了）。否则 `ready.missing` 列出每个没就绪的必需项，
   `ready.reason` 把它们和该做什么连起来，例如 `robodojo-root: export ROBODOJO_ROOT=...`。
   `ready.env` 是 `setup` 找到的 conda 环境（具名的 `hibench-<suite>` 环境或 prefix）。
+- `tasks[].assets` 说这个任务的资源在不在本机：`true`、`false`，套件不查时为 `null`（`Benchmark.task_assets(task)`，
+  只查文件、不 import 仿真器；目前只有 RoboDojo 查，读的是运行 `describe` 的进程里的 `$ROBODOJO_ROOT` 或 `-o root=`，
+  两者都没有时为 `null`）。启动器可以把 `false` 的任务置灰。`setup BENCH --check` 在 `task-assets` 一项里给出数目。
 - `tracks` 列出每个[赛道](#赛道)和它的步数倍数，加不加 `--track` 都有。
 - `one_episode` 是跑一个 episode 时 `hibench run BENCH` 后面的参数；填上 `{task}` 和 `{trial}`，再加 `--policy` 等。
 

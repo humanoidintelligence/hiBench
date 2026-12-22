@@ -42,7 +42,11 @@ def scene_mjcf(env: Any) -> str | None:
     sim = find_sim(env)
     if sim is None:
         return None
-    xml = sim.model.get_xml()
+    return absolute_files(sim.model.get_xml())
+
+
+def absolute_files(xml: str) -> str:
+    """``xml`` with every ``file=`` path made absolute."""
     return _FILE.sub(lambda m: m.group(1) + _absolute(m.group(2)) + m.group(3), xml)
 
 

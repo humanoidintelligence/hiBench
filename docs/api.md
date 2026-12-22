@@ -135,6 +135,7 @@ in `self.options`; they are part of the run's identity.
 | `report_groups` | class attribute | `()` | `Task.tags` keys the summary groups tasks by, e.g. `("suite",)` |
 | `provides_robot` | class attribute | `True` | `False` for real-robot suites: the policy brings the robot (`Policy.robot()`) |
 | `stop_on_success` | class attribute | `True` | End an episode on the step the environment reports success |
+| `task_assets(task) -> bool \| None` | method | `None` | Whether the task's assets are on disk here, a file check with no simulator import; `describe` reports it as `tasks[].assets`. `None`: the suite does not say |
 | `task(task_id) -> Task` | method | | Look up one task; `KeyError` if absent |
 
 ### The driver a suite builds
@@ -149,8 +150,9 @@ evaluator reads these from it:
 | `_send_action(action)` | Step the simulation; update `success`, `done`, `reward` |
 | `_idle_step()` | Let one control period pass under the last command (hiRobot SPI; no-op by default) |
 | `now()` | Simulated time; the evaluator turns it into `sim_s` |
-| `success`, `done`, `reward` | The environment's own outcome after each step |
+| `success`, `done`, `reward` | The environment's own outcome after each step (the policy sees `success` and `done` through the evaluator, never `reward`) |
 | `hold()` | Keep the robot still in a way that makes sense for it |
+| `get_observation()` | What the reference eval gives the policy, minus scoring data (rubrics, scores, subgoal flags) |
 
 Import the simulator SDK inside `make_robot` or the driver's `connect`, so that
 listing benchmarks needs no simulator. `hibench.benchmarks.reach.ReachRobot`
@@ -164,10 +166,20 @@ is the robot `run_benchmark` hands to the policy. It is a `hirobot.Layer` over
 policy drives it with no benchmark API. Everything it does not override passes
 through unchanged: declarations (`embodiment`, `action_modes`, `motion_spaces`,
 `direct_joints`, ...), cameras, microphones and speakers, `now()`,
-`get_observation()`, `get_status()`, `hold()`, `reward`, skill listings, and
+`get_observation()`, `get_status()`, `hold()`, skill listings, and
 `estop()`, which stops `inner` first. Attributes a driver adds (such as
 `instruction`) are read from `inner`. Commands go down through `inner`'s own
 `send_action`, so its safety gate still checks them.
+
+Policies see a plain `hirobot.Robot`, and no scoring data. `reward` reads
+`None`, and the driver attributes listed in `hibench.evaluator.SCORING_ATTRS`
+(partial-credit scores, progress, subgoal flags, the goal the verdict measures
+against, ...) raise `AttributeError`, so `getattr(robot, name, None)` and
+`hasattr` find nothing. `success` and `done` stay: they are the `Robot`
+contract. `judge` and `episode_metrics` get `scoring_view(evaluator)`, which
+reads like the evaluator and adds the hidden attributes from `inner`. A driver
+that adds a scoring attribute adds its name to `SCORING_ATTRS`, and keeps
+scoring data out of `Observation.extra`.
 
 What it changes:
 
@@ -522,6 +534,7 @@ hibench status [SUITE ...]                     # what is installed
 | `--episodes P.jsonl` | Episode log; default `X.episodes.jsonl` with `--out X.json` |
 | `--resume` | Continue the episode log of the same run, skipping recorded episodes. Without it, an existing non-empty log is an error: nothing is appended or overwritten |
 | `--monitor PATH.sock` | Stream the run live to a local AF_UNIX socket for a viewer such as hiUI. Needs `pip install 'hirobot[live]'`. Off by default and outside `spec` and `meta`: a run with it is the same run (resume and merge are unchanged). See [Live monitor](#live-monitor) |
+| `--monitor-max-side N` | With `--monitor`: shrink camera frames so their longest side is at most `N` pixels (hiRobot's `LiveMonitor` `max_side`; without the option its default, 320). Pass the camera's own size to send frames unshrunk, e.g. 640 for RoboDojo's 640x480 cameras. Like `--monitor`, it does not change the run's identity |
 
 `run` prints one line per episode, then each task's rate with its 95% interval,
 each report group, and the suite's micro and macro averages (or
@@ -575,6 +588,11 @@ benchmark with its default options.
   Otherwise `ready.missing` names each required item that is not ready and `ready.reason`
   joins them with what to do, e.g. `robodojo-root: export ROBODOJO_ROOT=...`.
   `ready.env` is the conda env `setup` found (a named `hibench-<suite>` env or the prefix).
+- `tasks[].assets` says whether that task's assets are on disk here: `true`, `false`, or
+  `null` when the suite does not check (`Benchmark.task_assets(task)`, a file check that
+  imports no simulator; only RoboDojo checks today, reading `$ROBODOJO_ROOT` or `-o root=`
+  in the process that runs `describe`, and `null` when neither is set). A launcher can
+  grey out the `false` tasks. `setup BENCH --check` gives the count as its `task-assets` item.
 - `tracks` lists every [track](#tracks) and its step factor; it is there with or without
   `--track`.
 - `one_episode` is the `hibench run BENCH` argument tail of one episode; fill in `{task}`

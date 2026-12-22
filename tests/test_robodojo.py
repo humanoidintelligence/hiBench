@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -19,6 +20,7 @@ from hibench.benchmarks.robodojo import (
     layout_files,
     wxyz_to_xyzw,
 )
+from hibench.benchmarks.robodojo.driver import apply_delta, xyzw_to_wxyz
 from hibench.benchmarks.robodojo.tasks import TASKS
 
 HOME = [0.0, 0.5, -0.5, 0.0, 0.0, 0.0]
@@ -34,11 +36,31 @@ class FakeArm:
 
 
 class FakeRobotManager:
+    """Toy kinematics: link6 position = joints[:3] + base offset, orientation fixed (wxyz)."""
+
+    BASE: ClassVar[dict] = {"left_arm": np.array([-0.3, -0.35, 0.9]),
+                            "right_arm": np.array([0.3, -0.35, 0.9])}
+    QUAT = (np.sqrt(0.5), 0.0, 0.0, np.sqrt(0.5))
+
     def __init__(self):
         self.robot_list = [FakeArm("left_arm"), FakeArm("right_arm")]
+        self.ik_calls = []
+        self.reach = 1.0  # IK fails beyond this distance from the base
 
     def get_joint(self, robot, env_idx_list=None):
         return {0: np.array(robot.joints)}
+
+    def get_real_endpose(self, robot, env_idx_list=None, is_relative=True):
+        pos = self.BASE[robot.arm_name] + np.array(robot.joints[:3])
+        return {0: np.concatenate([pos, self.QUAT])}
+
+    def solve_ik(self, target_pose, env_idx, robot, trans="world"):
+        self.ik_calls.append((robot.arm_name, list(target_pose), trans))
+        rel = np.asarray(target_pose[:3]) - self.BASE[robot.arm_name]
+        if np.linalg.norm(rel) > self.reach:
+            return {"status": "Fail", "joint_names": []}
+        return {"status": "Success", "joint_names": [],
+                "joint_value": np.concatenate([rel, robot.joints[3:]])}
 
 
 class FakeObsManager:
@@ -59,7 +81,7 @@ class FakeObsManager:
         }
         return [{"vision": {c: {"color": img} for c in CAMERAS}, "state": state,
                  "instruction": self.instruction[0],
-                 "extra_info": {"detailed_instruction": "## Description"}}]
+                 "extra_info": {"detailed_instruction": "## Description\n\n## Scoring\n- 20: ..."}}]
 
 
 class FakeRewardManager:
@@ -193,7 +215,8 @@ def test_observation_mapping():
     np.testing.assert_allclose(obs.ee_poses["left"], [0.1, 0.2, 0.3, 0, 0, 0, 1])
     np.testing.assert_allclose(obs.ee_poses["right"], [0.4, 0.5, 0.6, 1, 0, 0, 0])
     assert obs.extra["qpos"].shape == (14,) and obs.extra["qpos"][6] == 1.0
-    assert obs.extra["detailed_instruction"] == "## Description"
+    # RoboDojo's detailed_instruction carries the scoring rubric: not for the policy.
+    assert set(obs.extra) == {"qpos"}
     assert obs.instruction == "Stack the three bowls together."
     robot.get_observation()
     assert robot.fake.obs_manager.renders == 1  # cached until the next action
@@ -319,6 +342,176 @@ def test_layout_files_order(tmp_path):
         layout_files(tmp_path, "arx_x5", 1, "stack_bowls")
 
 
+# ------------------------------------------------------------------ cartesian option
+
+def _pose(arm, robot):
+    """The fake's measured link6 pose of ``arm``, xyzw."""
+    rm = robot.fake.robot_manager
+    return wxyz_to_xyzw(rm.get_real_endpose(rm.robot_list[0 if arm == "left" else 1])[0])
+
+
+def test_cartesian_option_default_off_keeps_the_robot_and_spec():
+    from hibench.runner import run_spec
+
+    plain, off = RoboDojoBenchmark(), RoboDojoBenchmark(cartesian=False)
+    for b in (plain, off, RoboDojoBenchmark(cartesian="false")):
+        robot = b.make_robot(b.task(0))
+        assert robot.action_modes == (ControlMode.POSITION,)
+        assert robot.cartesian_targets == ()
+        assert "cartesian" not in b.options
+    policy = IdlePolicy()
+    assert run_spec(plain, policy, trials=None, max_steps=None) == \
+        run_spec(off, policy, trials=None, max_steps=None)
+    assert [t.tags for t in plain.tasks()] == [t.tags for t in off.tasks()]
+
+
+def test_cartesian_option_on_adds_modes_and_enters_the_spec():
+    from hibench.runner import run_spec
+
+    b = RoboDojoBenchmark(cartesian=True)
+    robot = b.make_robot(b.task(0))
+    assert robot.action_modes == (ControlMode.POSITION, ControlMode.CARTESIAN,
+                                  ControlMode.CARTESIAN_DELTA)
+    assert robot.cartesian_targets == ("left", "right")
+    assert RoboDojoRobot.action_modes == (ControlMode.POSITION,)  # class default untouched
+    policy = IdlePolicy()
+    assert run_spec(b, policy, trials=None, max_steps=None)["options"] == {"cartesian": True}
+    assert run_spec(b, policy, trials=None, max_steps=None) != \
+        run_spec(RoboDojoBenchmark(), policy, trials=None, max_steps=None)
+    for value in ("true", 1, "yes"):
+        assert RoboDojoBenchmark(cartesian=value).cartesian
+    with pytest.raises(ValueError, match="cartesian"):
+        RoboDojoBenchmark(cartesian="maybe")
+
+
+def test_describe_reports_cartesian_modes():
+    from hibench.describe import describe, format_entry
+
+    on = describe("robodojo", {"cartesian": True}, ready=False, track="agent")
+    assert on["robot"]["action_modes"] == ["position", "cartesian", "cartesian_delta"]
+    assert on["options"] == {"cartesian": True}
+    assert "action modes position, cartesian, cartesian_delta" in format_entry(on)
+    off = describe("robodojo", {"cartesian": False}, ready=False, track="agent")
+    assert off["robot"]["action_modes"] == ["position"]
+    assert describe("robodojo", ready=False)["robot"]["action_modes"] == ["position"]
+
+
+def test_move_to_pose_tool_only_with_the_option():
+    from hirobot.mcp.config import McpSettings
+    from hirobot.mcp.tools import RobotTools
+
+    names = {}
+    for flag in (False, True):
+        tools = RobotTools(connected(cartesian=flag), McpSettings(tools=("observe", "act")))
+        names[flag] = {t.name for t in tools.specs}
+        tools.close()
+    assert "move_to_pose" in names[True] and "move_to_pose" not in names[False]
+
+
+def test_cartesian_refused_without_the_option():
+    robot = connected()
+    robot.reset(seed=0)
+    with pytest.raises(ValueError, match="cartesian=true"):
+        robot.send_action(Action(mode=ControlMode.CARTESIAN,
+                                 ee_targets={"left": _pose("left", robot)}))
+    assert robot.fake.actions == []
+
+
+def test_cartesian_absolute_target_solves_named_arm_only():
+    robot = connected(cartesian=True)
+    robot.reset(seed=0)
+    target = _pose("left", robot) + np.array([0.03, 0.0, -0.02, 0, 0, 0, 0])
+    robot.send_action(Action(mode=ControlMode.CARTESIAN, ee_targets={"left": target},
+                             gripper={"left": 0.3}))
+    rm = robot.fake.robot_manager
+    arm, pose, trans = rm.ik_calls[-1]
+    assert arm == "left_arm" and trans == "world" and len(rm.ik_calls) == 1
+    # sent to RoboDojo in wxyz
+    np.testing.assert_allclose(pose, [*target[:3], target[6], *target[3:6]])
+    a = robot.fake.actions[-1]
+    np.testing.assert_allclose(a["left_arm_joint_state"][:3], [0.03, 0.5, -0.52])
+    assert a["right_arm_joint_state"] == HOME  # not named: keeps its joints
+    assert a["left_ee_joint_state"] == [0.3] and a["right_ee_joint_state"] == [1.0]
+    np.testing.assert_allclose(_pose("left", robot)[:3], target[:3])
+    assert robot.fake.take_action_cnt == 1
+
+
+def test_cartesian_delta_adds_to_the_last_target():
+    robot = connected(cartesian=True)
+    robot.reset(seed=0)
+    start = _pose("right", robot)
+    for _ in range(3):
+        robot.send_action(Action(mode=ControlMode.CARTESIAN_DELTA,
+                                 ee_targets={"right": np.array([0.0, 0.0, 0.01, 0.0, 0.0, 0.0])}))
+    np.testing.assert_allclose(_pose("right", robot)[:3], start[:3] + [0, 0, 0.03], atol=1e-12)
+    # rotation: applied to the target's orientation, in the ee_poses frame
+    robot.send_action(Action(mode=ControlMode.CARTESIAN_DELTA,
+                             ee_targets={"right": np.array([0, 0, 0, 0, 0, np.pi / 2])}))
+    _, pose, _ = robot.fake.robot_manager.ik_calls[-1]
+    q_xyzw = np.array([*pose[4:7], pose[3]])
+    expected = apply_delta(start, [0, 0, 0, 0, 0, np.pi / 2])[3:]
+    np.testing.assert_allclose(q_xyzw, expected, atol=1e-9)
+    # a POSITION action forgets the targets: the next delta starts from the measured pose
+    robot.send_action(Action(mode=ControlMode.POSITION, joint_target=np.array(HOME * 2)))
+    robot.send_action(Action(mode=ControlMode.CARTESIAN_DELTA,
+                             ee_targets={"right": np.array([0.01, 0, 0, 0, 0, 0])}))
+    np.testing.assert_allclose(_pose("right", robot)[:3], start[:3] + [0.01, 0, 0], atol=1e-12)
+
+
+def test_cartesian_targets_reset_each_episode_and_after_hold():
+    robot = connected(cartesian=True)
+    robot.reset(seed=0)
+    start = _pose("left", robot)
+    robot.send_action(Action(mode=ControlMode.CARTESIAN_DELTA,
+                             ee_targets={"left": np.array([0.02, 0, 0, 0, 0, 0])}))
+    robot.fake.robot_manager.robot_list[0].joints = list(HOME)  # moved by something else
+    robot.hold()
+    robot.send_action(Action(mode=ControlMode.CARTESIAN_DELTA,
+                             ee_targets={"left": np.array([0.0, 0.01, 0, 0, 0, 0])}))
+    np.testing.assert_allclose(_pose("left", robot)[:3], start[:3] + [0, 0.01, 0], atol=1e-12)
+    robot.reset(seed=1)
+    assert robot._targets is None
+
+
+def test_cartesian_ik_failure_moves_nothing():
+    robot = connected(cartesian=True)
+    robot.reset(seed=0)
+    robot.fake.robot_manager.reach = 0.8  # the left arm (0.71 from its base) is in reach
+    far = _pose("right", robot) + np.array([0.5, 0, 0, 0, 0, 0, 0])
+    with pytest.raises(ValueError, match="right arm.*did not move"):
+        robot.send_action(Action(mode=ControlMode.CARTESIAN,
+                                 ee_targets={"left": _pose("left", robot), "right": far}))
+    assert robot.fake.actions == [] and robot.fake.take_action_cnt == 0
+    assert robot._targets is None  # a refused command leaves no target behind
+
+
+def test_cartesian_bad_targets_are_refused():
+    robot = connected(cartesian=True)
+    robot.reset(seed=0)
+    cases = [
+        ({"head": [0, 0, 0, 0, 0, 0, 1]}, ControlMode.CARTESIAN, "head"),
+        ({}, ControlMode.CARTESIAN, "needs ee_targets"),
+        ({"left": [0, 0, 0, 1]}, ControlMode.CARTESIAN, "7 finite"),
+        ({"left": [0, 0, 0, 0, 0, 0, 0]}, ControlMode.CARTESIAN, "zero quaternion"),
+        ({"left": [0, 0, 0, 0, 0, 0, 1]}, ControlMode.CARTESIAN_DELTA, "6 finite"),
+        ({"left": [np.nan] * 6}, ControlMode.CARTESIAN_DELTA, "6 finite"),
+    ]
+    for targets, mode, match in cases:
+        with pytest.raises(ValueError, match=match):
+            robot.send_action(Action(mode=mode, ee_targets={k: np.asarray(v, dtype=float)
+                                                            for k, v in targets.items()}))
+    assert robot.fake.actions == []
+
+
+def test_quaternion_helpers():
+    np.testing.assert_allclose(xyzw_to_wxyz([1, 2, 3, 0.1, 0.2, 0.3, 0.5]),
+                               [1, 2, 3, 0.5, 0.1, 0.2, 0.3])
+    pose = np.array([0, 0, 0, 0, 0, 0, 1.0])
+    out = apply_delta(pose, [0.1, 0, 0, 0, 0, np.pi])
+    np.testing.assert_allclose(out, [0.1, 0, 0, 0, 0, 1, 0], atol=1e-12)
+    np.testing.assert_allclose(apply_delta(out, np.zeros(6)), out)
+
+
 class FakeBenchmark(RoboDojoBenchmark):
     def __init__(self, env_factory, **options):
         super().__init__(**options)
@@ -351,6 +544,27 @@ def test_run_benchmark_records_success_and_score():
     result = run_benchmark(b, Mover(), task_ids=[0])
     ep = result.episodes[0]
     assert not ep.success and ep.steps == 4 and ep.metrics == {"score": 15.0}
+
+
+def test_policy_sees_no_score_reward_or_rubric():
+    seen = {}
+
+    class Peek(Policy):
+        def rollout(self, robot, episode):
+            robot.connect()
+            robot.reset()
+            robot.send_action(Action(mode=ControlMode.POSITION, joint_target=np.zeros(12)))
+            obs = robot.get_observation()
+            seen.update(reward=getattr(robot, "reward", None),
+                        score=hasattr(robot, "episode_score"),
+                        extra=set(obs.extra), instruction=obs.instruction)
+            robot.disconnect()
+
+    b = FakeBenchmark(lambda: FakeEnv(), trials=1, max_steps=1)
+    ep = run_benchmark(b, Peek(), task_ids=[0]).episodes[0]
+    assert seen == {"reward": None, "score": False, "extra": {"qpos"},
+                    "instruction": "Stack the three bowls together."}
+    assert ep.metrics == {"score": 15.0}  # the benchmark still reads the score
 
 
 ROOT = os.environ.get("ROBODOJO_ROOT")

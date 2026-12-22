@@ -27,11 +27,19 @@ command arbiter still check them. Around that it:
 * for an environment it owns, defers ``disconnect`` to the end of the task, so
   a policy that connects and disconnects every episode does not rebuild a
   simulator scene each time. A robot the policy brought (a real robot) is
-  connected and disconnected by the policy alone.
+  connected and disconnected by the policy alone;
+* hides the environment's scoring data: ``reward`` reads ``None`` (the
+  ``Robot`` default for "not reported") and the driver attributes in
+  :data:`SCORING_ATTRS` (partial-credit scores, subgoal flags, the episode's
+  goal, ...) raise ``AttributeError``, so ``getattr(robot, "reward", None)``
+  and ``hasattr`` see nothing either. ``success`` and ``done`` stay: they are
+  the ``Robot`` contract. ``Benchmark.judge`` and ``episode_metrics`` read the
+  hidden attributes through :func:`scoring_view`.
 
-Policies that poll ``done`` (a plain observe-act loop, an agent's session) stop
-on their own when the evaluator ends an episode; the verdict never depends on
-what the policy claims.
+Policies see a plain ``hirobot.Robot``, and no scoring data. Policies that poll
+``done`` (a plain observe-act loop, an agent's session) stop on their own when
+the evaluator ends an episode; the verdict never depends on what the policy
+claims.
 """
 
 from __future__ import annotations
@@ -45,6 +53,44 @@ from hirobot import Action, Layer, Robot, RobotFaultError
 from hibench.types import Episode
 
 logger = logging.getLogger(__name__)
+
+#: Driver attributes that carry scoring data, which the evaluator does not pass
+#: to the policy (``reward`` is hidden as well). A driver that adds such an
+#: attribute (a score, a progress fraction, subgoal flags, the goal the verdict
+#: measures against) adds its name here; the judge still reads it through
+#: :func:`scoring_view`.
+SCORING_ATTRS = frozenset({
+    "action_goals",          # adroit: goal flag per action
+    "completed_subtasks",    # vla_eval (CALVIN): subtasks done
+    "constraint_cost",       # vla_arena: safety cost
+    "criteria",              # locoman: the task's success criteria
+    "episode_fell",          # bigym
+    "episode_metrics",       # behavior
+    "episode_score",         # robodojo: partial credit, 0-100
+    "episode_scores",        # domino
+    "episode_success",       # adroit, vln_ce: the protocol's verdict
+    "fail_reason",           # domino
+    "final_goal_mean",       # adroit: DP3's episode score
+    "finish_episode",        # humanoiddojo: closes the episode with a verdict
+    "goal_achieved",         # adroit
+    "goal_holds",            # libero_mem
+    "info",                  # robocasa: the env's step info (success, ...)
+    "measure_values",        # vln_ce: SPL, nDTW, ...
+    "measures",              # vln_ce
+    "n_goal_achieved",       # adroit
+    "outcome",               # humanoiddojo: upstream's verdict
+    "outcome_status",        # humanoiddojo
+    "phase_score",           # humanoiddojo
+    "progress",              # locoman: fraction of subtasks done
+    "reason",                # humanoiddojo, locoman: why the verdict fell
+    "result",                # vla_eval: get_step_result (success, ...)
+    "stabilize_steps",       # simple: a metric
+    "stage",                 # humanoiddojo: the phase observer's score
+    "subgoals_done",         # libero_mem
+    "subtasks",              # egobench: subtask flags
+    "tiered_success",        # libero_mem
+    "vln_episode",           # vln_ce: holds the goals and reference path
+})
 
 
 class EpisodeOver(RuntimeError):
@@ -69,7 +115,8 @@ class Evaluator(Layer):
     (refused after the end), ``success`` (latched), ``done`` (the episode
     ended) and ``connect`` / ``disconnect`` (once per task for an owned
     environment). Attributes a driver adds (``instruction``, ...) are read from
-    ``inner``.
+    ``inner``, except scoring data: ``reward`` is ``None`` and the names in
+    :data:`SCORING_ATTRS` are not there (see :func:`scoring_view`).
 
     Args:
         inner: The environment driver (``simulated``) or the real robot.
@@ -203,11 +250,19 @@ class Evaluator(Layer):
         self._check_limits()
         return self.ended is not None
 
+    @property
+    def reward(self) -> None:  # type: ignore[override]
+        """``None``: the environment's reward is scoring data, not for the policy."""
+        return None
+
     def __getattr__(self, name: str) -> Any:
         # Driver extras (instruction, ...) come from inner. Private names never
         # do: Layer keeps its own state in them, and InnerProxy refuses them.
+        # Scoring data never does either (SCORING_ATTRS; scoring_view reads it).
         if name.startswith("_") or name == "inner":
             raise AttributeError(name)
+        if name in SCORING_ATTRS:
+            raise AttributeError(f"{name} is scoring data; the evaluator does not pass it on")
         return getattr(self.inner, name)
 
     def connect(self) -> None:
@@ -296,3 +351,36 @@ class Evaluator(Layer):
             self.inner.disconnect()
         elif self._last:
             self.close()
+
+
+class _ScoringView:
+    """The evaluator as the judge sees it: scoring data included (see :func:`scoring_view`)."""
+
+    def __init__(self, evaluator: Evaluator) -> None:
+        object.__setattr__(self, "_evaluator", evaluator)
+
+    @property
+    def reward(self) -> Any:
+        return self._evaluator.inner.reward
+
+    def __getattr__(self, name: str) -> Any:
+        if name in SCORING_ATTRS:
+            return getattr(self._evaluator.inner, name)
+        return getattr(self._evaluator, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("the scoring view is read-only")
+
+    def __repr__(self) -> str:
+        return f"scoring_view({self._evaluator!r})"
+
+
+def scoring_view(evaluator: Evaluator) -> Any:
+    """The robot ``Benchmark.judge`` and ``episode_metrics`` are given.
+
+    Reads like ``evaluator`` (latched ``success``, ``steps``, ``ended``, driver
+    attributes), plus what the evaluator hides from the policy: ``reward`` and
+    the names in :data:`SCORING_ATTRS`, read from the wrapped driver. Never
+    handed to the policy.
+    """
+    return _ScoringView(evaluator)
